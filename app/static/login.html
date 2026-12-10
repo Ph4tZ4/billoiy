@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>เข้าสู่ระบบ — BillOiy</title>
+  <link rel="icon" type="image/png" href="logo-web.png">
+  <link rel="stylesheet" href="login.css">
+</head>
+<body>
+  <main class="login-card">
+    <div class="login-brand">
+      <img src="logo-web.png" alt="โลโก้ BillOiy" width="56" height="56">
+      <div>
+        <div class="eyebrow">BILLOIY • CANE 2570</div>
+        <h1>เข้าสู่ระบบ BillOiy</h1>
+      </div>
+    </div>
+    <p class="lead">กรอกรหัสเข้าใช้งานระบบงานอ้อย (รหัสผู้ดูแลสำหรับจัดการข้อมูล หรือรหัสสำหรับเปิดดูรายงาน)</p>
+    <form id="login" novalidate>
+      <label for="password">รหัสเข้าใช้งาน</label>
+      <div class="pw-wrap">
+        <input id="password" type="password" autocomplete="current-password" placeholder="กรอกรหัสผ่าน" required autofocus>
+        <button type="button" id="toggle-pw" class="pw-toggle" aria-label="แสดงรหัสผ่าน" aria-pressed="false">แสดง</button>
+      </div>
+      <p id="error" role="alert" hidden></p>
+      <button type="submit" id="submit-btn" class="submit-btn">เข้าสู่ระบบ</button>
+    </form>
+  </main>
+  <script>
+    const form = document.getElementById('login');
+    const pw = document.getElementById('password');
+    const err = document.getElementById('error');
+    const btn = document.getElementById('submit-btn');
+    const toggle = document.getElementById('toggle-pw');
+    toggle.onclick = () => {
+      const show = pw.type === 'password';
+      pw.type = show ? 'text' : 'password';
+      toggle.textContent = show ? 'ซ่อน' : 'แสดง';
+      toggle.setAttribute('aria-pressed', String(show));
+      toggle.setAttribute('aria-label', show ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน');
+    };
+    form.onsubmit = async e => {
+      e.preventDefault();
+      err.hidden = true;
+      if (!pw.value) { err.textContent = 'กรุณากรอกรหัสเข้าใช้งาน'; err.hidden = false; pw.focus(); return; }
+      btn.disabled = true;
+      btn.textContent = 'กำลังตรวจสอบ…';
+      try {
+        const r = await fetch('/api/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password: pw.value })
+        });
+        const d = await r.json();
+        if (!r.ok) throw Error(d.error || 'รหัสผ่านไม่ถูกต้อง');
+        location.href = '/';
+      } catch (error) {
+        err.textContent = error.message;
+        err.hidden = false;
+        pw.select();
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'เข้าสู่ระบบ';
+      }
+    };
+  </script>
+</body>
+</html>

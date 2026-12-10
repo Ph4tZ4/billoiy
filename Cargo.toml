@@ -1,0 +1,41 @@
+[package]
+name = "cane2570"
+version = "1.0.0"
+edition = "2021"
+description = "โปรแกรมงานอ้อย 2570 — Desktop (Windows/macOS/Linux) & Web Server in Rust"
+
+[features]
+default = ["desktop"]
+desktop = ["dep:tao", "dep:wry"]
+
+[dependencies]
+axum = { version = "0.8", features = ["multipart"] }
+calamine = { version = "0.40", features = ["dates"] }
+chrono = { version = "0.4", features = ["serde"] }
+clap = { version = "4", features = ["derive"] }
+dirs = "5"
+flate2 = "1"
+hex = "0.4"
+hmac = "0.12"
+open = "5"
+pbkdf2 = { version = "0.12", features = ["hmac", "sha2"] }
+rand = "0.8"
+regex = "1"
+rusqlite = { version = "0.32", features = ["bundled", "functions", "backup"] }
+rust_decimal = { version = "1", features = ["serde-float"] }
+rust_xlsxwriter = "0.80"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tar = "0.4"
+tempfile = "3"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "time"] }
+ureq = { version = "2", features = ["json"] }
+uuid = { version = "1", features = ["v4"] }
+
+tao = { version = "0.30", optional = true }
+wry = { version = "0.47", optional = true }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"

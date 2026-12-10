@@ -1,0 +1,68 @@
+name: Test & Deploy BillOiy to Z.com
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-billoiy-zcom
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Run Python tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements-web.txt
+
+      - name: Install web dependencies
+        run: pip install -r requirements-web.txt
+
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+
+  deploy:
+    name: Deploy to Z.com (DirectAdmin)
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Stage deployment files
+        run: |
+          mkdir -p _deploy/tmp
+          cp passenger_wsgi.py requirements-web.txt _deploy/
+          cp -r app _deploy/app
+          rm -rf _deploy/app/src
+          find _deploy -name "__pycache__" -type d -exec rm -rf {} +
+          find _deploy -name ".DS_Store" -delete
+          # Touching tmp/restart.txt tells Passenger (DirectAdmin Python App) to reload automatically.
+          echo "deployed=${GITHUB_SHA} at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" > _deploy/tmp/restart.txt
+
+      - name: Sync files via FTPS
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftps
+          security: loose
+          local-dir: ./_deploy/
+          server-dir: ${{ vars.FTP_SERVER_DIR || '/billoiy/' }}
+
+      - name: Verify live health endpoint
+        run: |
+          sleep 3
+          curl -fsSL https://billoiy.bobok.site/api/health
+          echo ""

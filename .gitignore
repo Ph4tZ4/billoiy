@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+*.sqlite3*
+build/
+dist/
+target/
+*.spec
+.DS_Store
+Data/
+DataBaseAndDataMock/
+*.xlsx
+_deploy/

@@ -1,0 +1,582 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>BillOiy — ระบบงานอ้อย 2570</title>
+  <link rel="icon" type="image/png" href="logo-web.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" hidden aria-hidden="true">
+    <symbol id="i-dashboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-panel" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12m0 0-4-4m4 4 4-4M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></symbol>
+    <symbol id="i-barcode" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 8v8M11 8v8M14 8v8M17 8v8"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+    <symbol id="i-receipt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2V3Z"/><path d="M9 8h6M9 12h6M9 16h4"/></symbol>
+    <symbol id="i-scale" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M5 7h14M6 7l-3 7h6L6 7Zm12 0-3 7h6l-3-7ZM8 21h8"/></symbol>
+    <symbol id="i-wallet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M16 12.5h2M3 9V7a2 2 0 0 1 2-2h11"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-chevron-r" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5Z"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18.4A2 2 0 0 0 3.5 21h17a2 2 0 0 0 1.7-2.6L13.7 3.9a2 2 0 0 0-3.4 0Z"/></symbol>
+    <symbol id="i-db" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+    <symbol id="i-history" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></symbol>
+    <symbol id="i-wifi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0M1.42 9a16 16 0 0 1 21.16 0M8.53 16.11a6 6 0 0 1 6.95 0M12 20h.01"/></symbol>
+  </svg>
+
+  <button type="button" id="nav-backdrop" class="nav-backdrop" aria-label="ปิดเมนู" hidden></button>
+
+  <aside class="sidebar" id="sidebar">
+    <button type="button" id="menu-close" class="icon-button menu-close" aria-label="ปิดเมนู">
+      <svg class="ico" aria-hidden="true"><use href="#i-close"/></svg>
+    </button>
+    <div class="brand">
+      <img class="brand-logo" src="logo-web.png" alt="โลโก้ BillOiy" width="46" height="46">
+      <div class="brand-text">BillOiy<span>งานอ้อย • ฤดูการผลิต 2570</span></div>
+      <button type="button" id="sidebar-collapse" class="icon-button desktop-toggle" aria-label="พับหรือกางแถบเมนูด้านข้าง" aria-expanded="true" title="พับ/กางแถบเมนู">
+        <svg class="ico" aria-hidden="true"><use href="#i-panel"/></svg>
+      </button>
+    </div>
+
+    <nav aria-label="เมนูหลัก" class="nav-group">
+      <div class="nav-label">พื้นที่ทำงาน</div>
+      <button type="button" class="nav active" id="dashboard-nav" aria-current="page" title="Dashboard">
+        <svg class="ico" aria-hidden="true"><use href="#i-dashboard"/></svg>
+        <span>Dashboard</span>
+      </button>
+      <button type="button" class="nav" id="all-stations" title="รายการรับอ้อย">
+        <svg class="ico" aria-hidden="true"><use href="#i-list"/></svg>
+        <span>รายการรับอ้อย</span>
+      </button>
+      <button type="button" class="nav" id="operations-open" title="จัดการข้อมูลและตั้งค่า">
+        <svg class="ico" aria-hidden="true"><use href="#i-settings"/></svg>
+        <span>จัดการข้อมูลและตั้งค่า</span>
+        <span id="failed-badge" class="nav-badge" hidden>0</span>
+      </button>
+    </nav>
+
+    <div class="side-section">
+      <span>สถานีรับซื้อ</span>
+      <span id="station-count" class="count-pill">0</span>
+    </div>
+    <div class="side-search-wrap">
+      <svg class="ico search-ico" aria-hidden="true"><use href="#i-search"/></svg>
+      <input id="station-search" class="side-search" type="search" placeholder="ค้นหาสถานี…" aria-label="ค้นหาสถานี">
+    </div>
+    <div id="stations" class="stations" role="list"></div>
+
+    <div class="side-bottom" title="ฐานข้อมูลบนเครื่อง • บันทึกอัตโนมัติทุกการแก้ไข">
+      <div class="side-status"><span class="dot"></span><span class="side-status-text">ฐานข้อมูลบนเครื่อง</span></div>
+      <small id="side-status-sub">บันทึกอัตโนมัติทุกการแก้ไข</small>
+      <button type="button" id="logout-btn" class="side-logout" hidden>ออกจากระบบ</button>
+    </div>
+  </aside>
+
+  <main>
+    <header class="topbar">
+      <div class="topbar-left">
+        <button type="button" id="menu-toggle" class="menu-toggle" aria-label="เปิดเมนู" aria-controls="sidebar" aria-expanded="false">
+          <svg class="ico" aria-hidden="true"><use href="#i-menu"/></svg>
+        </button>
+        <div class="mobile-title" id="mobile-title">Dashboard</div>
+      </div>
+    </header>
+
+    <div id="entries-view" hidden>
+      <section class="page-heading">
+        <div>
+          <h1>รายการรับอ้อย</h1>
+          <p id="subtitle" class="station-sub" hidden></p>
+        </div>
+        <div class="heading-actions">
+          <button type="button" id="import-open" class="button secondary">
+            <svg class="ico" aria-hidden="true"><use href="#i-upload"/></svg> นำเข้า Excel
+          </button>
+          <button type="button" id="bulk-open" class="button secondary">
+            <svg class="ico" aria-hidden="true"><use href="#i-edit"/></svg> แก้ราคาหลายบิล
+          </button>
+          <button type="button" id="export" class="button primary">
+            <svg class="ico" aria-hidden="true"><use href="#i-download"/></svg> ส่งออกรายการ
+          </button>
+        </div>
+      </section>
+
+      <section class="stats" aria-label="สรุปรายการในมุมมองปัจจุบัน">
+        <article>
+          <div class="stat-label"><span>รายการบิล</span><svg class="ico" aria-hidden="true"><use href="#i-receipt"/></svg></div>
+          <strong id="total-count">0</strong>
+          <small>รายการตามสถานีและตัวกรอง</small>
+        </article>
+        <article>
+          <div class="stat-label"><span>น้ำหนักอ้อยสุทธิ</span><svg class="ico" aria-hidden="true"><use href="#i-scale"/></svg></div>
+          <strong id="total-weight">0.00 <em>ตัน</em></strong>
+          <small>รวมจากรายการบิลที่แสดง</small>
+        </article>
+        <article class="money-card">
+          <div class="stat-label"><span>ยอดเงินจ่าย</span><svg class="ico" aria-hidden="true"><use href="#i-wallet"/></svg></div>
+          <strong id="total-money">0.00 <em>บาท</em></strong>
+          <small>น้ำหนัก × ราคา − น้ำมัน + เบรค</small>
+        </article>
+      </section>
+
+      <section class="scan-panel" id="scan-panel">
+        <div class="scan-heading">
+          <span class="scan-icon" aria-hidden="true"><svg class="ico"><use href="#i-barcode"/></svg></span>
+          <div>
+            <h2>ยิงบาร์โค้ดรับอ้อย</h2>
+            <p>ใช้เครื่องสแกนที่ส่ง Enter ท้ายเลขบิล หรือพิมพ์แล้วกด Enter</p>
+          </div>
+          <span id="scan-queue-badge" class="queue-badge" hidden>คิวรอ 0</span>
+          <span class="shortcut"><kbd>F2</kbd> โฟกัสช่องยิงบิล</span>
+        </div>
+        <form id="scan-form">
+          <label class="bill-field">เลขที่บิลรับอ้อย
+            <input id="barcode" autocomplete="off" placeholder="เช่น CR6869MPL041/3" required>
+          </label>
+          <label>เบรค (+)
+            <input id="brake" type="number" step="0.01" value="0" required>
+          </label>
+          <button type="submit" id="scan-button" class="button primary">รับบิล</button>
+        </form>
+        <div id="scan-message" class="message" role="status" aria-live="polite">พร้อมรับบาร์โค้ด</div>
+        <div id="scan-preview" class="scan-preview" hidden></div>
+      </section>
+
+      <section class="list-panel">
+        <div class="list-heading">
+          <div>
+            <h2 id="list-title">รายการทั้งหมด</h2>
+            <span id="list-caption">รายการที่บันทึกไว้บนเครื่อง</span>
+          </div>
+          <div class="list-actions">
+            <div class="search-field">
+              <svg class="ico search-ico" aria-hidden="true"><use href="#i-search"/></svg>
+              <input id="bill-search" type="search" placeholder="ค้นหาเลขบิล, ทะเบียน, เจ้าของ, เจ๊/เสี่ย, พื้นที่…" aria-label="ค้นหารายการ">
+            </div>
+            <select id="sort" aria-label="เรียงรายการ">
+              <option value="newest">รายการล่าสุด</option>
+              <option value="asc">เลขบิล น้อย → มาก</option>
+              <option value="desc">เลขบิล มาก → น้อย</option>
+            </select>
+            <button type="button" id="recheck" class="button secondary">
+              <svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg> ตรวจข้อมูล
+            </button>
+          </div>
+        </div>
+
+        <div id="quick-filters" class="quick-filters" role="group" aria-label="กรองด่วนตามสถานะ">
+          <button type="button" class="filter-chip active" data-quick="" aria-pressed="true">ทั้งหมด</button>
+          <button type="button" class="filter-chip" data-quick="unpaid" aria-pressed="false">ยังไม่จ่าย</button>
+          <button type="button" class="filter-chip" data-quick="paid" aria-pressed="false">จ่ายแล้ว</button>
+          <button type="button" class="filter-chip" data-quick="attention" aria-pressed="false">รอตรวจ / รอราคา</button>
+          <button type="button" class="filter-chip" data-quick="unassigned" aria-pressed="false">ยังไม่ผูกทะเบียน</button>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>เลขที่บิล / โควตา</th>
+                <th>วันที่ / สถานี</th>
+                <th>ทะเบียนรถ / เจ้าของ</th>
+                <th class="num">น้ำหนัก (ตัน)</th>
+                <th class="num">CCS / เกรด</th>
+                <th class="num">น้ำมัน (บาท / ลิตร)</th>
+                <th class="num">ราคา / เบรค</th>
+                <th class="num">เงินจ่าย (บาท)</th>
+                <th class="num">กำไร / ขาดทุน (บาท)</th>
+                <th>สถานะ</th>
+                <th><span class="sr-only">จัดการ</span></th>
+              </tr>
+            </thead>
+            <tbody id="rows"></tbody>
+          </table>
+          <div id="empty" class="empty">
+            <div class="empty-icon" aria-hidden="true"><svg class="ico"><use href="#i-receipt"/></svg></div>
+            <h3>เริ่มต้นรายการรับอ้อยของคุณ</h3>
+            <p>นำเข้าไฟล์ Excel แล้วสแกนบิลในช่องด้านบน</p>
+            <button type="button" id="empty-import" class="button primary">
+              <svg class="ico" aria-hidden="true"><use href="#i-upload"/></svg> นำเข้าฐานข้อมูล Excel
+            </button>
+          </div>
+        </div>
+
+        <footer class="table-footer">
+          <span id="pagination-text">0 รายการ</span>
+          <div>
+            <button type="button" id="prev" class="button secondary">← ก่อนหน้า</button>
+            <span id="page-label">หน้า 1</span>
+            <button type="button" id="next" class="button secondary">ถัดไป →</button>
+          </div>
+        </footer>
+      </section>
+    </div>
+
+    <section id="dashboard-view">
+      <div class="page-heading">
+        <div>
+          <h1>Dashboard</h1>
+        </div>
+        <div class="heading-actions">
+          <button type="button" class="button secondary" id="dash-refresh">
+            <svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg> อัปเดตข้อมูล
+          </button>
+          <button type="button" class="button primary" id="report-dashboard">
+            <svg class="ico" aria-hidden="true"><use href="#i-download"/></svg> รายงาน Excel
+          </button>
+        </div>
+      </div>
+
+      <form id="dash-filters" class="dash-filters" aria-label="ตัวกรองภาพรวม">
+        <label>สถานี
+          <select id="dash-station"><option value="">ทุกสถานี</option></select>
+        </label>
+        <label>ตั้งแต่วันที่บิล
+          <input id="dash-start" type="text" inputmode="numeric" placeholder="วว/ดด/ปปปป" autocomplete="off">
+        </label>
+        <label>ถึงวันที่บิล
+          <input id="dash-end" type="text" inputmode="numeric" placeholder="วว/ดด/ปปปป" autocomplete="off">
+        </label>
+        <label>สถานะ
+          <select id="dash-status">
+            <option value="">ทุกสถานะ</option>
+            <option value="OK">OK</option>
+            <option value="ไม่พบข้อมูล">ไม่พบข้อมูล</option>
+            <option value="รอตรวจราคา">รอตรวจราคา</option>
+            <option value="รอเวลาออกบิล">รอเวลาออกบิล</option>
+            <option value="รอตรวจค่าน้ำมัน">รอตรวจค่าน้ำมัน</option>
+            <option value="รอตรวจข้อมูล">รอตรวจข้อมูล</option>
+            <option value="รอตรวจบิลซ้ำ">รอตรวจบิลซ้ำ</option>
+          </select>
+        </label>
+        <label>เกรดอ้อย
+          <select id="dash-grade"><option value="">ทุกเกรด</option></select>
+        </label>
+        <button type="button" id="dash-reset" class="button secondary">ล้างตัวกรอง</button>
+      </form>
+
+      <div id="dash-context" class="dash-context" role="status" aria-live="polite">สรุปจากรายการที่บันทึกและนำเข้าในโปรแกรม</div>
+      <div id="dash-kpis" class="dash-kpis-wrap"></div>
+
+      <div class="dash-grid">
+        <article class="chart-card trend-card">
+          <div class="chart-heading trend-heading">
+            <div class="trend-title">
+              <h2>แนวโน้มการรับอ้อย</h2>
+              <p>น้ำหนักสุทธิตามวันที่บิล • หน่วยตัน</p>
+              <span id="dash-period" class="trend-period"></span>
+            </div>
+            <div class="trend-filter">
+              <label>ช่วงเวลา
+                <select id="trend-range" aria-label="ช่วงเวลาของกราฟ">
+                  <option value="today">วันนี้</option>
+                  <option value="7d">7 วัน</option>
+                  <option value="1m">1 เดือน</option>
+                  <option value="3m">3 เดือน</option>
+                  <option value="6m">6 เดือน</option>
+                  <option value="1y">1 ปี</option>
+                  <option value="all" selected>ทั้งหมด</option>
+                </select>
+              </label>
+            </div>
+          </div>
+          <div id="dash-trend"></div>
+          <div id="trend-view-summary" class="trend-view-summary" role="status" aria-live="polite"></div>
+          <p class="chart-note trend-help">ช่วงเวลามีผลเฉพาะกราฟนี้ • แตะหรือวางเมาส์บนแท่งเพื่อดูน้ำหนักและจำนวนบิล</p>
+        </article>
+
+        <article class="chart-card">
+          <div class="chart-heading">
+            <div>
+              <h2>สถานีที่รับอ้อยมากที่สุด</h2>
+              <p>10 อันดับตามน้ำหนักสุทธิ</p>
+            </div>
+          </div>
+          <div id="dash-ranking"></div>
+        </article>
+      </div>
+
+      <div class="dash-grid lower-grid">
+        <article class="chart-card">
+          <div class="chart-heading">
+            <div>
+              <h2>รายการที่ควรตรวจสอบ</h2>
+              <p>ตัวชี้วัดคุณภาพข้อมูลและน้ำมันในมุมมองนี้</p>
+            </div>
+          </div>
+          <div id="dash-quality"></div>
+          <p class="dash-definition">วันที่อ่านไม่ได้ยังรวมในยอดทั้งหมด แต่ไม่รวมในกราฟรายวัน และไม่อยู่ในผลกรองช่วงวันที่</p>
+        </article>
+
+        <article class="chart-card">
+          <div class="chart-heading">
+            <div>
+              <h2>สัดส่วนเกรดอ้อย</h2>
+              <p>เปรียบเทียบสัดส่วนและน้ำหนักสุทธิแต่ละเกรด</p>
+            </div>
+          </div>
+          <div id="dash-grades"></div>
+        </article>
+      </div>
+
+      <section class="list-panel dash-stations">
+        <div class="list-heading">
+          <div>
+            <h2>สรุปแต่ละสถานี</h2>
+            <span>เรียงตามน้ำหนัก • กดชื่อสถานีเพื่อเปิดดูรายการบิล</span>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>สถานี</th>
+                <th class="num">จำนวนบิล</th>
+                <th class="num">น้ำหนัก (ตัน)</th>
+                <th class="num">CCS เฉลี่ย</th>
+                <th class="num">น้ำมัน (บาท)</th>
+                <th class="num">เงินจ่าย (บาท)</th>
+                <th class="num">กำไร / ขาดทุน (บาท)</th>
+                <th class="num">สถานะ OK</th>
+              </tr>
+            </thead>
+            <tbody id="dash-station-rows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <p class="dash-definition">กำไร / ขาดทุน = ราคาโรงงานตามวันที่มีผล × น้ำหนัก − เงินจ่าย • เฉพาะบิลสถานะ OK ที่ตั้งราคาแล้ว • ราคาเฉลี่ย = รวม (น้ำหนัก × ราคา) ÷ น้ำหนักรวม • CCS เฉลี่ยถ่วงตามน้ำหนัก เฉพาะรายการที่ CCS มากกว่า 0 • KPI แสดงค่าจริงตามตัวกรอง</p>
+    </section>
+
+    <section id="operations-view" hidden>
+      <div class="page-heading">
+        <div>
+          <h1>จัดการข้อมูลและตั้งค่า</h1>
+        </div>
+      </div>
+      <div class="settings-layout">
+        <nav class="settings-nav operation-tabs" role="tablist" aria-label="หมวดหมู่การจัดการข้อมูล">
+          <div class="settings-nav-group">งานประจำวัน</div>
+          <button type="button" role="tab" data-tab="failed" class="tab-btn" aria-selected="true">
+            <svg class="ico" aria-hidden="true"><use href="#i-alert"/></svg>
+            <span>บิลยิงไม่สำเร็จ</span>
+            <span id="failed-tab-badge" class="tab-badge" hidden>0</span>
+          </button>
+          <button type="button" role="tab" data-tab="customers" class="tab-btn" aria-selected="false">
+            <svg class="ico" aria-hidden="true"><use href="#i-users"/></svg>
+            <span>เจ้าของรถ / ครอบครัว</span>
+          </button>
+          <button type="button" role="tab" data-tab="purchase" class="tab-btn" aria-selected="false">
+            <svg class="ico" aria-hidden="true"><use href="#i-wallet"/></svg>
+            <span>ราคาจ่ายชาวไร่</span>
+          </button>
+
+          <div class="settings-nav-group">ระบบและการเชื่อมต่อ</div>
+          <button type="button" role="tab" data-tab="rates" class="tab-btn" aria-selected="false">
+            <svg class="ico" aria-hidden="true"><use href="#i-scale"/></svg>
+            <span>ราคาโรงงาน</span>
+          </button>
+          <button type="button" role="tab" data-tab="backups" class="tab-btn" aria-selected="false">
+            <svg class="ico" aria-hidden="true"><use href="#i-db"/></svg>
+            <span>สำรอง / กู้คืน</span>
+          </button>
+          <button type="button" role="tab" data-tab="history" class="tab-btn" aria-selected="false">
+            <svg class="ico" aria-hidden="true"><use href="#i-history"/></svg>
+            <span>ประวัติการทำงาน</span>
+          </button>
+          <button type="button" role="tab" data-tab="sharing" class="tab-btn" aria-selected="false">
+            <svg class="ico" aria-hidden="true"><use href="#i-wifi"/></svg>
+            <span>เปิดดูบนอุปกรณ์อื่น</span>
+          </button>
+        </nav>
+
+        <div class="settings-main">
+          <p id="operations-message" class="ops-banner" role="status" aria-live="polite" hidden></p>
+          <div id="operations-content" role="tabpanel"></div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="database-note">
+      <svg class="ico" aria-hidden="true"><use href="#i-db"/></svg>
+      <span id="database-info">ยังไม่ได้โหลดฐานข้อมูล</span>
+      <span>บันทึกทุกครั้งที่เพิ่มหรือแก้ไขรายการ</span>
+    </footer>
+  </main>
+
+  <dialog id="import-dialog" class="wide-dialog" aria-labelledby="import-title">
+    <form id="import-form">
+      <div class="dialog-heading">
+        <h2 id="import-title">นำเข้า Excel จากสำนักงาน</h2>
+        <button type="button" class="icon-button close-dialog" aria-label="ปิด">
+          <svg class="ico" aria-hidden="true"><use href="#i-close"/></svg>
+        </button>
+      </div>
+      <p>เลือกไฟล์เต็มสะสมและระบุวันเวลาที่สำนักงานส่งไฟล์ใน LINE (เวลาไทย)</p>
+      <div class="workflow-fields">
+        <label>ไฟล์ Excel (.xlsx)
+          <input id="excel-file" name="file" type="file" accept=".xlsx" required>
+        </label>
+        <label>วันเวลาที่ส่งใน LINE
+          <input id="office-sent-at" name="sent_at" type="datetime-local" required>
+        </label>
+      </div>
+      <div class="workflow-actions">
+        <button id="import-submit" type="submit" class="button secondary">ดูผลต่าง</button>
+        <button id="import-confirm" type="button" class="button primary" hidden>ยืนยันนำเข้า</button>
+      </div>
+      <p id="import-message" role="status" aria-live="polite"></p>
+      <section id="import-diff" aria-label="ผลต่างของไฟล์ Excel" hidden>
+        <div id="import-counts" class="workflow-actions" role="group" aria-label="ประเภทผลต่าง">
+          <button type="button" class="button secondary" data-kind="added"></button>
+          <button type="button" class="button secondary" data-kind="changed"></button>
+          <button type="button" class="button secondary" data-kind="missing"></button>
+        </div>
+        <ul id="import-changes" class="import-changes"></ul>
+        <div class="workflow-actions">
+          <button id="import-prev" type="button" class="button secondary">← ก่อนหน้า</button>
+          <span id="import-page" aria-live="polite"></span>
+          <button id="import-next" type="button" class="button secondary">ถัดไป →</button>
+        </div>
+      </section>
+    </form>
+  </dialog>
+
+  <dialog id="edit-dialog" aria-labelledby="edit-title">
+    <form id="edit-form">
+      <div class="dialog-heading">
+        <h2 id="edit-title">แก้ไขรายการ</h2>
+        <button type="button" class="icon-button close-dialog" aria-label="ปิด">
+          <svg class="ico" aria-hidden="true"><use href="#i-close"/></svg>
+        </button>
+      </div>
+      <p id="edit-bill" class="dialog-sub"></p>
+      <label id="edit-price-label">ราคา / ตัน
+        <input id="edit-price" type="number" step="0.01" min="0" required>
+      </label>
+      <div id="edit-manual-wrap" hidden>
+        <label>ราคาเฉพาะบิล (เว้นว่าง = อัตโนมัติ)
+          <input id="edit-manual-price" type="number" step="0.01" min="0.01" placeholder="ใช้ราคาตามตาราง">
+        </label>
+        <label>หมายเหตุราคา
+          <input id="edit-manual-note" type="text" maxlength="120" placeholder="เช่น สายไกล / ตกลงพิเศษ">
+        </label>
+      </div>
+      <label>เบรค (+)
+        <input id="edit-brake" type="number" step="0.01" required>
+      </label>
+      <div class="hint">เงินจ่ายจะคำนวณใหม่ทันทีเมื่อบันทึก</div>
+      <div id="edit-message" role="status" aria-live="polite"></div>
+      <button type="submit" class="button primary full">บันทึกการแก้ไข</button>
+      <button type="button" id="edit-clear-manual" class="button secondary full" hidden>กลับไปใช้ราคาอัตโนมัติ</button>
+    </form>
+  </dialog>
+
+  <dialog id="issues-dialog" class="wide-dialog" aria-labelledby="issues-title">
+    <div class="dialog-heading">
+      <div>
+        <h2 id="issues-title">รายการที่ควรตรวจสอบ</h2>
+        <p id="issues-caption"></p>
+      </div>
+      <button type="button" class="icon-button close-dialog" aria-label="ปิด">
+        <svg class="ico" aria-hidden="true"><use href="#i-close"/></svg>
+      </button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>เลขที่บิล</th>
+            <th>สถานี</th>
+            <th>วันที่</th>
+            <th class="num">น้ำหนัก</th>
+            <th class="num">ราคา</th>
+            <th class="num">กำไร / ขาดทุน (บาท)</th>
+            <th>สถานะ</th>
+          </tr>
+        </thead>
+        <tbody id="issues-rows"></tbody>
+      </table>
+    </div>
+  </dialog>
+
+  <dialog id="detail-dialog" class="wide-dialog" aria-labelledby="detail-title">
+    <div class="dialog-heading">
+      <h2 id="detail-title">รายละเอียดบิล</h2>
+      <button type="button" class="icon-button close-dialog" aria-label="ปิด">
+        <svg class="ico" aria-hidden="true"><use href="#i-close"/></svg>
+      </button>
+    </div>
+    <div id="detail-content"></div>
+  </dialog>
+
+  <dialog id="bulk-dialog" aria-labelledby="bulk-title">
+    <div class="dialog-heading">
+      <h2 id="bulk-title">แก้ราคาหลายบิล</h2>
+      <button type="button" class="icon-button close-dialog" aria-label="ปิด">
+        <svg class="ico" aria-hidden="true"><use href="#i-close"/></svg>
+      </button>
+    </div>
+    <p>ใช้กับรายการแบบเดิมที่ยังไม่จ่าย บิลที่ใช้ตารางราคาจ่ายให้อัปเดตในเมนูราคาจ่ายชาวไร่</p>
+    <form id="bulk-form">
+      <label>สถานี
+        <select id="bulk-station"><option value="">ทุกสถานี</option></select>
+      </label>
+      <label>ตั้งแต่วันที่
+        <input id="bulk-start" type="text">
+      </label>
+      <label>ถึงวันที่
+        <input id="bulk-end" type="text">
+      </label>
+      <label>เกรด
+        <select id="bulk-grade"><option value="">ทุกเกรด</option></select>
+      </label>
+      <label>ราคาใหม่ / ตัน
+        <input id="bulk-price" type="number" min="0" step="0.01" required>
+      </label>
+      <label>เบรคใหม่
+        <input id="bulk-brake" type="number" step="0.01" value="0" required>
+      </label>
+      <button type="submit" class="button secondary full">ดูยอดก่อนบันทึก</button>
+    </form>
+    <div id="bulk-preview"></div>
+    <button type="button" id="bulk-commit" class="button primary full" hidden>ยืนยันแก้ไขรายการที่แสดง</button>
+    <p id="bulk-message" role="status" aria-live="polite"></p>
+  </dialog>
+
+  <dialog id="confirm-dialog" class="confirm-dialog" aria-labelledby="confirm-title">
+    <div class="dialog-heading">
+      <h2 id="confirm-title">ยืนยันการทำรายการ</h2>
+      <button type="button" class="icon-button" id="confirm-close" aria-label="ปิด">
+        <svg class="ico" aria-hidden="true"><use href="#i-close"/></svg>
+      </button>
+    </div>
+    <p id="confirm-body" class="confirm-body"></p>
+    <div class="confirm-actions">
+      <button type="button" id="confirm-cancel" class="button secondary">ยกเลิก</button>
+      <button type="button" id="confirm-ok" class="button primary">ยืนยัน</button>
+    </div>
+  </dialog>
+
+  <div id="chart-tooltip" class="chart-tooltip" hidden></div>
+  <div id="toast-stack" class="toast-stack" aria-live="polite" aria-atomic="false"></div>
+
+  <script src="app.js"></script>
+  <script src="trend.js"></script>
+  <script src="dashboard.js"></script>
+  <script src="operations.js"></script>
+  <script src="responsive.js"></script>
+</body>
+</html>

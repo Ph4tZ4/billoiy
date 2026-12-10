@@ -1,0 +1,15 @@
+const assert=require('node:assert/strict');
+const {TrendModel,trendDay,trendIso,trendMonthStart}=require('../app/static/trend.js');
+const today=trendDay('2026-03-31'),rows=[];
+for(let day=trendDay('2026-01-01');day<=today;day++)rows.push({date:trendIso(day),count:2,weight:10});
+const chart=new TrendModel(today);chart.update(rows);
+assert.equal(chart.groups().reduce((s,r)=>s+r.count,0),rows.length*2);
+chart.select('today');assert.equal(chart.groups().length,1);assert.equal(chart.groups()[0].count,2);
+chart.select('7d');assert.equal(chart.groups().length,7);assert.equal(chart.groups().reduce((s,r)=>s+r.weight,0),70);
+chart.select('1m');assert.equal(trendIso(Math.ceil(chart.view.x0)),'2026-03-01');assert.equal(chart.groups().length,31);
+chart.select('3m');assert.equal(trendIso(Math.ceil(chart.view.x0)),'2026-01-01');
+assert.equal(trendIso(trendMonthStart(trendDay('2024-03-31'),1)),'2024-03-01');
+chart.select('all');assert.equal(chart.groups(10).reduce((s,r)=>s+r.count,0),rows.length*2);assert(chart.groups(10).length<=10);
+chart.select('7d');chart.update(rows);assert.equal(chart.preset,'7d');assert.equal(chart.groups().reduce((s,r)=>s+r.weight,0),70);
+chart.update([]);assert.equal(chart.groups().reduce((s,r)=>s+r.count,0),0);
+console.log('Trend chart: today, calendar periods, lossless grouping and refresh preserve selected range');
