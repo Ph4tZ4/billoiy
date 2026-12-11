@@ -1,0 +1,29 @@
+# BillOiy on the Oracle VPS. Secrets live in .env next to this file (never committed):
+#   BILLOIY_ADMIN_PASSWORD=...
+#   TUNNEL_TOKEN=...   (Cloudflare Zero Trust tunnel; public hostname -> http://billoiy:8080)
+#   COMPOSE_PROFILES=tunnel   (add once TUNNEL_TOKEN is set, to start cloudflared)
+name: billoiy
+
+services:
+  billoiy:
+    build: .
+    restart: unless-stopped
+    environment:
+      PORT: "8080"
+      BILLOIY_ADMIN_PASSWORD: ${BILLOIY_ADMIN_PASSWORD:-}
+    volumes:
+      - ../billoiy_data:/data
+    # Caps so BillOiy can never starve other projects on the same VPS.
+    mem_limit: 1g
+    cpus: 1.0
+
+  cloudflared:
+    image: cloudflare/cloudflared:2025.1.0
+    command: tunnel --no-autoupdate run
+    profiles: [tunnel]
+    restart: unless-stopped
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    depends_on:
+      - billoiy
+    mem_limit: 256m

@@ -11,3 +11,4 @@ Data/
 DataBaseAndDataMock/
 *.xlsx
 _deploy/
+.env

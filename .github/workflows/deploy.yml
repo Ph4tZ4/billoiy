@@ -1,5 +1,4 @@
-# Railway deploys from GitHub itself; enable "Wait for CI" in Railway so a failing test blocks the deploy.
-name: Test BillOiy
+name: Test & Deploy BillOiy to VPS
 
 on:
   push:
@@ -8,7 +7,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: test-billoiy
+  group: deploy-billoiy-vps
   cancel-in-progress: false
 
 jobs:
@@ -32,3 +31,23 @@ jobs:
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
 
+
+  deploy:
+    name: Deploy to Oracle VPS
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      # The VPS key is locked to one forced command (git pull + docker compose up) in authorized_keys.
+      - name: Pull and rebuild on VPS
+        env:
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          HOST: ${{ secrets.VPS_HOST }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy_key ubuntu@"$HOST" deploy
+
+      - name: Verify live health endpoint
+        run: curl -fsS --retry 10 --retry-delay 6 --retry-all-errors https://billoiy.bobok.site/api/health
