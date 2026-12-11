@@ -66,7 +66,6 @@ COMPOSE_PROFILES=tunnel
 | `compose.yaml` | service `billoiy` + `cloudflared` (profile `tunnel`), volume `../billoiy_data:/data` |
 | `passenger_wsgi.py` | WSGI entry (`application`) ใช้ทั้ง gunicorn และ Passenger |
 | `.github/workflows/deploy.yml` | job `test` (unittest) → job `deploy` (SSH เข้า VPS) → เช็ก `https://billoiy.bobok.site/api/health` |
-| `railway.json` | ค้างจากแผน Railway — ไม่ได้ใช้ ลบได้ |
 
 **ทำไมต้อง 1 worker:** SQLite + `request_lock` (threading.RLock) ใช้ร่วมกันได้ภายใน process เดียวเท่านั้น ห้ามเพิ่ม `--workers` หรือ replica
 
@@ -129,7 +128,6 @@ Cloudflare → Tunnels → `billoiy` → **Rotate token** → แก้ `TUNNEL_
 - [ ] **Rotate Tunnel token** — token ปัจจุบันเคยถูกวางในแชตและอยู่ใน shell history ของ Mac
 - [ ] ปิด `cloudflared tunnel run --token ...` ที่เคยรันบน Mac (ถ้ายังเปิด) และตรวจว่า Replicas = 1
 - [ ] ลบ GitHub secrets ที่ไม่ใช้: `FTP_*`, `BILLOIY`
-- [ ] ลบ `railway.json` (ไม่ใช้แล้ว)
 - [ ] ผู้ใช้ทดสอบบนเว็บจริง: ล็อกอิน, Dashboard, ยิงบิล, นำเข้า Excel รายวัน, รายงานรายสถานี (เทียบยอดกับ Excel 1–2 สถานี), ออกจากระบบ
 - [ ] จำกัดจำนวนไฟล์ใน `backups/` (สร้างทุกวัน + ก่อนทุกการแก้ไข; บน Mac เคยโตถึง ~215 MB) — ดิสก์ VPS ว่าง ~80 GB จึงยังไม่เร่งด่วน
 - [ ] VPS แจ้ง "System restart required" — นัดเวลา reboot ที่ไม่กระทบทั้ง BillOiy และ allkons

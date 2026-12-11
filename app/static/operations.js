@@ -102,8 +102,8 @@ function renderOperations() {
           <div class="form-grid cols-4">
             <label>ฤดูผลิต<input name="season" required placeholder="เช่น 2570"></label>
             <label>วันที่มีผล<input id="rate-start" type="text" autocomplete="off"></label>
-            <label>ราคาฐาน (บาท)<input name="base" type="number" step="0.01" min="0" value="890" required></label>
-            <label>อัตราต่อ CCS<input name="factor" type="number" step="0.01" min="0" value="53.4" required></label>
+            <label>ราคาฐาน (บาท)<input name="base" type="number" step="0.01" min="0" value="1100" required></label>
+            <label>อัตราต่อ CCS<input name="factor" type="number" step="0.01" min="0" value="66" required></label>
           </div>
         </div>
         <div class="ops-card-foot">
