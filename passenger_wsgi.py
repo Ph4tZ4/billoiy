@@ -1,4 +1,4 @@
-"""WSGI entry point for Z.com (DirectAdmin Setup Python App / Passenger)."""
+"""WSGI entry point (Railway gunicorn, or DirectAdmin Passenger)."""
 import os
 import sys
 from pathlib import Path

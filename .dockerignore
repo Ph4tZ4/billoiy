@@ -1,0 +1,8 @@
+*
+!Dockerfile
+!requirements-web.txt
+!passenger_wsgi.py
+!app/
+app/src/
+**/__pycache__
+**/.DS_Store
