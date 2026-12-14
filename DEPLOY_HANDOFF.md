@@ -47,7 +47,10 @@
 BILLOIY_ADMIN_PASSWORD=<อย่างน้อย 8 ตัวอักษร>
 TUNNEL_TOKEN=<token ของ Cloudflare Tunnel "billoiy">
 COMPOSE_PROFILES=tunnel
+BILLOIY_SHEET_ID=<ID ของ Google Sheet บิลรับอ้อย70>
+GOOGLE_API_KEY=<API key ที่จำกัดให้ใช้ได้แค่ Google Sheets API>
 ```
+ห้าม commit Sheet ID: repo เป็น public และชีตเปิดให้ทุกคนที่มีลิงก์อ่านได้
 แก้แล้วต้องรัน `cd ~/billoiy && docker compose up -d` (container จะถูกสร้างใหม่อัตโนมัติ)
 
 ### Cloudflare
@@ -120,6 +123,14 @@ scp allkons-vps:billoiy_data/cane.sqlite3 ./cane-from-vps.sqlite3
 
 ### หมุน Tunnel token
 Cloudflare → Tunnels → `billoiy` → **Rotate token** → แก้ `TUNNEL_TOKEN` ใน `~/billoiy/.env` → `docker compose up -d`
+
+### ซิงก์ Google Sheet (`app/sheet_sync.py`)
+- ถ้ามี `BILLOIY_SHEET_ID` + `GOOGLE_API_KEY` แอปจะดึงชีตทุก 60 วินาทีผ่าน Sheets API (ชีตต้องแชร์แบบ "ทุกคนที่มีลิงก์ดูได้")
+- ชีต `DataBase` จะแทนตารางบิล (ใช้ขั้นตอนเดียวกับการนำเข้า Excel รายวัน ไม่สร้าง backup ทุกรอบ แต่มี backup `daily` วันละครั้ง)
+- ชีตสถานี (แถว 2 คอลัมน์ T = `ช่องยิงบาร์โค้ด`) เป็น **ต้นทางของรายการยิง**: เพิ่ม/แก้เบรค/แก้ราคา (เก็บเป็น `manual_price`)/ลบ ตามชีต ยกเว้นรายการที่จ่ายแล้ว ส่วนบิลที่ยิงในโปรแกรมแต่ไม่มีในชีตจะถูกลบ
+- กันพลาด: ถ้าบิลหายจาก DataBase เกิน 20 หรือรายการหายจากชีตเกิน 20 ในรอบเดียว จะไม่อัปเดตส่วนนั้น และขึ้น `sheet sync:` ใน `docker logs billoiy-billoiy-1`
+- ถ้าตั้งใจลบจำนวนมาก: สำรองก่อน แล้วรัน `sync_once(..., max_missing=10**9, max_delete=10**9)` หนึ่งครั้งผ่าน `docker exec`
+- ประวัติทุกการเปลี่ยนแปลงอยู่ในตาราง `history` (action `sheet_add`/`sheet_update`/`sheet_delete`/`sheet_sync`)
 
 ---
 

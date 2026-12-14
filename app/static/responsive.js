@@ -76,8 +76,9 @@ navigationMedia.addEventListener('change', syncNavigationAccessibility);
 syncNavigationAccessibility();
 
 setInterval(() => {
-  if (viewOnly && document.visibilityState === 'visible' && !document.querySelector('dialog[open]')) {
+  if (document.visibilityState === 'visible' && !document.querySelector('dialog[open]')) {
     if (currentView === 'dashboard') loadDashboard();
+    else if (currentView === 'office') loadOffice();
     else if (currentView === 'entries') refresh().catch(e => message(e.message, true));
   }
 }, 20000);

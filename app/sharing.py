@@ -9,7 +9,7 @@ from ipaddress import ip_address
 from flask import request, jsonify, session, redirect, g
 from werkzeug.security import generate_password_hash, check_password_hash
 
-READ_APIS={'/api/token','/api/state','/api/dashboard','/api/bill','/api/dashboard/issues','/api/detail','/api/report','/api/export'}
+READ_APIS={'/api/token','/api/state','/api/dashboard','/api/office-bills','/api/bill','/api/dashboard/issues','/api/detail','/api/report','/api/export'}
 ASSETS={'/style.css','/app.js','/dashboard.js','/trend.js','/operations.js','/responsive.js','/logo.png','/logo-web.png','/login.css','/favicon.ico'}
 class Sharing:
     def __init__(self,app,store):

@@ -577,6 +577,7 @@ p { color: var(--muted); line-height: 1.6; margin: 0; }
 
 .stats small { font-size: 12px; color: var(--muted); }
 .stats .money-card { background: var(--brand-soft); border-color: var(--brand-border); }
+.office-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .money-card strong { color: var(--brand-ink); }
 
 .scan-panel {
@@ -2109,6 +2110,7 @@ dialog::backdrop {
   .metric-grid { grid-template-columns: 1fr; }
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .stats .money-card { grid-column: 1 / -1; }
+  .office-stats .money-card { grid-column: auto; }
   .stats strong { font-size: 22px; }
   .shortcut { display: none; }
   .preview-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

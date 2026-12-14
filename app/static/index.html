@@ -56,6 +56,10 @@
         <svg class="ico" aria-hidden="true"><use href="#i-dashboard"/></svg>
         <span>Dashboard</span>
       </button>
+      <button type="button" class="nav" id="office-nav" title="ข้อมูลบิลโรงงาน">
+        <svg class="ico" aria-hidden="true"><use href="#i-db"/></svg>
+        <span>ข้อมูลบิลโรงงาน</span>
+      </button>
       <button type="button" class="nav" id="all-stations" title="รายการรับอ้อย">
         <svg class="ico" aria-hidden="true"><use href="#i-list"/></svg>
         <span>รายการรับอ้อย</span>
@@ -358,6 +362,118 @@
       </section>
 
       <p class="dash-definition">กำไร / ขาดทุน = ราคาโรงงานตามวันที่มีผล × น้ำหนัก − เงินจ่าย • เฉพาะบิลสถานะ OK ที่ตั้งราคาแล้ว • ราคาเฉลี่ย = รวม (น้ำหนัก × ราคา) ÷ น้ำหนักรวม • CCS เฉลี่ยถ่วงตามน้ำหนัก เฉพาะรายการที่ CCS มากกว่า 0 • KPI แสดงค่าจริงตามตัวกรอง</p>
+    </section>
+
+    <section id="office-view" hidden>
+      <div class="page-heading">
+        <div>
+          <h1>ข้อมูลบิลโรงงาน</h1>
+          <p id="office-context" class="station-sub">ข้อมูลจากชีต DataBase • อัปเดตทุกวัน</p>
+        </div>
+      </div>
+
+      <section class="stats office-stats" aria-label="สรุปบิลโรงงาน">
+        <article>
+          <div class="stat-label"><span>บิลจากโรงงาน</span><svg class="ico" aria-hidden="true"><use href="#i-receipt"/></svg></div>
+          <strong id="office-count">0</strong>
+          <small id="office-count-sub">บิลตามตัวกรอง</small>
+        </article>
+        <article>
+          <div class="stat-label"><span>น้ำหนักอ้อยสุทธิ</span><svg class="ico" aria-hidden="true"><use href="#i-scale"/></svg></div>
+          <strong id="office-weight">0.00 <em>ตัน</em></strong>
+          <small id="office-ccs">CCS เฉลี่ย 0.00</small>
+        </article>
+        <article>
+          <div class="stat-label"><span>ยังไม่มาเบิก</span><svg class="ico" aria-hidden="true"><use href="#i-alert"/></svg></div>
+          <strong id="office-waiting">0</strong>
+          <small id="office-waiting-sub">0.00 ตัน</small>
+        </article>
+        <article class="money-card">
+          <div class="stat-label"><span>มาเบิกแล้ว</span><svg class="ico" aria-hidden="true"><use href="#i-wallet"/></svg></div>
+          <strong id="office-received">0</strong>
+          <small id="office-received-sub">จ่ายแล้ว 0</small>
+        </article>
+      </section>
+
+      <form id="office-filters" class="dash-filters" aria-label="ตัวกรองบิลโรงงาน">
+        <label>สถานี
+          <select id="office-station"><option value="">ทุกสถานี</option></select>
+        </label>
+        <label>ตั้งแต่วันที่บิล
+          <input id="office-start" type="text" inputmode="numeric" placeholder="วว/ดด/ปปปป" autocomplete="off">
+        </label>
+        <label>ถึงวันที่บิล
+          <input id="office-end" type="text" inputmode="numeric" placeholder="วว/ดด/ปปปป" autocomplete="off">
+        </label>
+        <label>ค้นหา
+          <input id="office-search" type="search" placeholder="เลขบิล, โควตา, ทะเบียน…" autocomplete="off">
+        </label>
+      </form>
+
+      <div id="office-chips" class="quick-filters" role="group" aria-label="กรองตามสถานะบิล">
+        <button type="button" class="filter-chip active" data-office-state="" aria-pressed="true">ทั้งหมด</button>
+        <button type="button" class="filter-chip" data-office-state="waiting" aria-pressed="false">ยังไม่มาเบิก</button>
+        <button type="button" class="filter-chip" data-office-state="received" aria-pressed="false">มาเบิกแล้ว (ยังไม่จ่าย)</button>
+        <button type="button" class="filter-chip" data-office-state="paid" aria-pressed="false">จ่ายแล้ว</button>
+      </div>
+
+      <section class="list-panel dash-stations">
+        <div class="list-heading">
+          <div>
+            <h2>สรุปแต่ละสถานี</h2>
+            <span>เรียงตามน้ำหนัก • กดชื่อสถานีเพื่อกรอง</span>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>สถานี</th>
+                <th class="num">จำนวนบิล</th>
+                <th class="num">น้ำหนัก (ตัน)</th>
+                <th class="num">CCS เฉลี่ย</th>
+                <th class="num">ยังไม่มาเบิก</th>
+                <th class="num">มาเบิกแล้ว</th>
+                <th class="num">จ่ายแล้ว</th>
+              </tr>
+            </thead>
+            <tbody id="office-station-rows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="list-panel">
+        <div class="list-heading">
+          <div>
+            <h2>รายการบิล</h2>
+            <span>เรียงวันที่บิลล่าสุดก่อน</span>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>เลขที่บิล / โควตา</th>
+                <th>วันที่ / สถานี</th>
+                <th>ทะเบียนรถ</th>
+                <th class="num">น้ำหนัก (ตัน)</th>
+                <th class="num">CCS / เกรด</th>
+                <th class="num">น้ำมัน (บาท / ลิตร)</th>
+                <th>สถานะ</th>
+              </tr>
+            </thead>
+            <tbody id="office-rows"></tbody>
+          </table>
+        </div>
+        <footer class="table-footer">
+          <span id="office-page-text">0 บิล</span>
+          <div>
+            <button type="button" id="office-prev" class="button secondary">← ก่อนหน้า</button>
+            <span id="office-page-label">หน้า 1</span>
+            <button type="button" id="office-next" class="button secondary">ถัดไป →</button>
+          </div>
+        </footer>
+      </section>
     </section>
 
     <section id="operations-view" hidden>

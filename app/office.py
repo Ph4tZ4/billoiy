@@ -58,36 +58,38 @@ def read_bills(path):
     except (BadZipFile, InvalidFileException, KeyError, OSError, ValueError):
         raise ValueError('อ่านไฟล์ Excel ไม่ได้ กรุณาเลือกไฟล์ .xlsx จากสำนักงาน') from None
     try:
-        rows, first = _select_sheet(book)
-
-        bills, duplicates = {}, 0
-        for number, row in enumerate(rows, first + 1):
-            bill = normalize_bill(row[2])
-            if not bill and all(value in (None, '') for value in (row[3], row[4], row[5], row[6], row[11])):
-                continue
-            if not re.fullmatch(r'[^/\s]+/[^/\s]+', bill):
-                raise ValueError(f'เลขบิลไม่ถูกต้องที่แถว {number}')
-            code = station_code(bill)
-            station = 'รวมโรงงาน' if code == '000' else str(row[4] or '').strip()
-            if not station:
-                raise ValueError(f'ขาดชื่อสถานีที่แถว {number} ({bill})')
-            data = [row[index] for index in MAP]
-            data[1] = bill
-            record = station, json.dumps(data, ensure_ascii=False, default=str)
-            old = bills.get(bill)
-            if old is not None:
-                if change_fields(old, record):
-                    raise ValueError(f'เลขบิล {bill} ซ้ำและข้อมูลขัดกันที่แถว {number}')
-                duplicates += 1
-                continue
-            bills[bill] = record
-        if not bills:
-            raise ValueError('ไม่พบข้อมูลบิลที่นำเข้าได้')
-        return bills, duplicates
+        return parse_bills(*_select_sheet(book))
     except (BadZipFile, ParseError, OSError):
         raise ValueError('อ่านข้อมูลในชีต DataBase ไม่ได้') from None
     finally:
         book.close()
+
+
+def parse_bills(rows, first):
+    bills, duplicates = {}, 0
+    for number, row in enumerate(rows, first + 1):
+        bill = normalize_bill(row[2])
+        if not bill and all(value in (None, '') for value in (row[3], row[4], row[5], row[6], row[11])):
+            continue
+        if not re.fullmatch(r'[^/\s]+/[^/\s]+', bill):
+            raise ValueError(f'เลขบิลไม่ถูกต้องที่แถว {number}')
+        code = station_code(bill)
+        station = 'รวมโรงงาน' if code == '000' else str(row[4] or '').strip()
+        if not station:
+            raise ValueError(f'ขาดชื่อสถานีที่แถว {number} ({bill})')
+        data = [row[index] for index in MAP]
+        data[1] = bill
+        record = station, json.dumps(data, ensure_ascii=False, default=str)
+        old = bills.get(bill)
+        if old is not None:
+            if change_fields(old, record):
+                raise ValueError(f'เลขบิล {bill} ซ้ำและข้อมูลขัดกันที่แถว {number}')
+            duplicates += 1
+            continue
+        bills[bill] = record
+    if not bills:
+        raise ValueError('ไม่พบข้อมูลบิลที่นำเข้าได้')
+    return bills, duplicates
 
 
 def change_fields(before, after):
@@ -126,8 +128,10 @@ class OfficeImports:
 
     def preview(self, path, name, sent_at):
         path = Path(path)
+        return self.preview_bills(lambda: read_bills(path), file_hash(path), name, sent_at)
+
+    def preview_bills(self, load, sha256, name, sent_at):
         sent_at = local_timestamp(sent_at)
-        sha256 = file_hash(path)
         with self.store.connect() as db:
             db.execute('BEGIN')
             if existing := self.existing(db, sha256):
@@ -142,7 +146,7 @@ class OfficeImports:
             missing_before = {row[0] for row in db.execute('SELECT bill FROM office_missing')}
             baseline = self.source_identity(db, current)
 
-        bills, duplicates = read_bills(path)
+        bills, duplicates = load()
         missing = {bill:record for bill, record in previous.items() if bill not in bills}
         changes = dict(added=[],changed=[],missing=sorted(missing))
         fields = {}
@@ -193,13 +197,14 @@ class OfficeImports:
         ]
         return dict(items=items,kind=kind,page=page,pages=max(1,(len(bills)+PAGE_SIZE-1)//PAGE_SIZE))
 
-    def commit(self, token):
+    def commit(self, token, backup=True):
         draft = self.draft(token)
         summary = draft['summary']
         with self.store.connect() as db:
             if existing := self.existing(db,draft['sha256']):
                 return existing
-        self.operations.backup('before-office-import')
+        if backup:
+            self.operations.backup('before-office-import')
         with self.store.connect() as db:
             db.execute('BEGIN IMMEDIATE')
             if existing := self.existing(db,draft['sha256']):

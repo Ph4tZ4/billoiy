@@ -4,9 +4,11 @@ function setView(view) {
   currentView = view;
   $('entries-view').hidden = view !== 'entries';
   $('dashboard-view').hidden = view !== 'dashboard';
+  $('office-view').hidden = view !== 'office';
   $('operations-view').hidden = view !== 'operations';
   const navs = [
     ['dashboard-nav', view === 'dashboard'],
+    ['office-nav', view === 'office'],
     ['all-stations', view === 'entries' && !station],
     ['operations-open', view === 'operations'],
   ];
@@ -15,7 +17,7 @@ function setView(view) {
     if (active) $(id).setAttribute('aria-current', 'page');
     else $(id).removeAttribute('aria-current');
   }
-  const title = { dashboard: 'Dashboard', entries: 'รายการรับอ้อย', operations: 'จัดการข้อมูลและตั้งค่า' }[view];
+  const title = { dashboard: 'Dashboard', office: 'ข้อมูลบิลโรงงาน', entries: 'รายการรับอ้อย', operations: 'จัดการข้อมูลและตั้งค่า' }[view];
   const mt = $('mobile-title');
   if (mt) mt.textContent = title;
   $('chart-tooltip').hidden = true;
@@ -453,11 +455,80 @@ $('dash-quality').onclick = async e => {
   } catch (error) { $('issues-caption').textContent = error.message; }
 };
 
+const OFFICE_STATES = { waiting: 'ยังไม่มาเบิก', received: 'มาเบิกแล้ว', paid: 'จ่ายแล้ว' };
+let officePage = 1, officeState = '', officeVersion = 0, officeTimer;
+async function loadOffice() {
+  const version = ++officeVersion;
+  try {
+    const start = calendarControls['office-start'].getIso(), end = calendarControls['office-end'].getIso();
+    if (start === null || end === null) throw Error('กรุณากรอกวันที่เป็นรูปแบบ วว/ดด/ปปปป');
+    const data = await api('/api/office-bills?' + new URLSearchParams({
+      station: $('office-station').value, start, end, search: $('office-search').value.trim(), state: officeState, page: officePage }));
+    if (version !== officeVersion) return;
+    options('office-station', data.available_stations, 'ทุกสถานี');
+    const t = data.totals;
+    $('office-context').textContent = 'ข้อมูลจากชีต DataBase' + (data.office ? ` • อัปเดตล่าสุด ${stamp(data.office.sent_at)}` : '');
+    $('office-count').textContent = fmt(t.count, 0);
+    $('office-count-sub').textContent = `น้ำมัน ${fmt(t.oil)} บาท • ${fmt(t.liters)} ลิตร`;
+    $('office-weight').innerHTML = fmt(t.weight) + ' <em>ตัน</em>';
+    $('office-ccs').textContent = `CCS เฉลี่ย ${fmt(t.avg_ccs)}`;
+    $('office-waiting').textContent = fmt(t.waiting, 0);
+    $('office-waiting-sub').textContent = `${fmt(t.waiting_weight)} ตัน`;
+    $('office-received').textContent = fmt(t.received + t.paid, 0);
+    $('office-received-sub').textContent = `${fmt(t.received_weight + t.paid_weight)} ตัน • จ่ายแล้ว ${fmt(t.paid, 0)} บิล`;
+    $('office-station-rows').innerHTML = data.stations.map(s =>
+      `<tr><td><button type="button" class="station-link" data-office-station="${esc(s.station)}">${esc(s.station)}</button></td>` +
+      `<td class="num">${fmt(s.count, 0)}</td><td class="num">${fmt(s.weight)}</td><td class="num">${fmt(s.avg_ccs)}</td>` +
+      `<td class="num">${fmt(s.waiting, 0)}</td><td class="num">${fmt(s.received, 0)}</td><td class="num">${fmt(s.paid, 0)}</td></tr>`
+    ).join('') || '<tr><td colspan="7" class="chart-empty">ไม่มีข้อมูลที่ตรงกับตัวกรอง</td></tr>';
+    $('office-rows').innerHTML = data.rows.map(r => {
+      const d = r.data, quota = typeof d[0] === 'number' ? String(Math.trunc(d[0])) : d[0];
+      return `<tr><td><strong>${esc(r.bill)}</strong><small>${esc(quota ?? '')}</small></td>` +
+        `<td>${r.bill_date ? dateLabel(r.bill_date) : esc(d[2] ?? '—')}<small>${esc(r.station)}</small></td>` +
+        `<td>${esc(d[6] ?? '')}</td><td class="num">${fmt(d[4], 3)}</td>` +
+        `<td class="num">${d[5] == null ? '—' : fmt(d[5])}<small>เกรด ${esc(gradeLabel(d[3] ?? ''))}</small></td>` +
+        `<td class="num">${fmt(d[7])}<small>${fmt(d[8])} ลิตร</small></td>` +
+        `<td><span class="status ${r.state === 'waiting' ? 'warning' : r.state === 'received' ? 'info' : ''}">${OFFICE_STATES[r.state]}</span></td></tr>`;
+    }).join('') || '<tr><td colspan="7" class="chart-empty">ไม่พบบิล</td></tr>';
+    const pages = Math.max(1, Math.ceil(t.count / 100));
+    $('office-page-text').textContent = `${fmt(t.count, 0)} บิล`;
+    $('office-page-label').textContent = `หน้า ${officePage} / ${pages}`;
+    $('office-prev').disabled = officePage <= 1;
+    $('office-next').disabled = officePage >= pages;
+  } catch (error) {
+    if (version === officeVersion) $('office-context').textContent = 'โหลดข้อมูลบิลโรงงานไม่สำเร็จ: ' + error.message;
+  }
+}
+function scheduleOffice() { officePage = 1; clearTimeout(officeTimer); officeTimer = setTimeout(loadOffice, 250); }
+$('office-nav').onclick = () => { setView('office'); loadOffice(); };
+$('office-filters').onsubmit = e => e.preventDefault();
+$('office-station').addEventListener('change', scheduleOffice);
+for (const id of ['office-start', 'office-end', 'office-search']) $(id).addEventListener('input', scheduleOffice);
+$('office-prev').onclick = () => { officePage--; loadOffice(); };
+$('office-next').onclick = () => { officePage++; loadOffice(); };
+$('office-chips').onclick = e => {
+  const chip = e.target.closest('[data-office-state]');
+  if (!chip) return;
+  officeState = chip.dataset.officeState;
+  for (const btn of $('office-chips').querySelectorAll('[data-office-state]')) {
+    btn.classList.toggle('active', btn === chip);
+    btn.setAttribute('aria-pressed', String(btn === chip));
+  }
+  scheduleOffice();
+};
+$('office-station-rows').onclick = e => {
+  const button = e.target.closest('[data-office-station]');
+  if (!button) return;
+  $('office-station').value = button.dataset.officeStation;
+  syncCombo('office-station');
+  scheduleOffice();
+};
+
 document.addEventListener('keydown', e => {
   if (e.key === 'F2' && !viewOnly && currentView !== 'entries') { setView('entries'); $('barcode').focus(); }
 });
 
-for (const id of ['dash-station', 'dash-status', 'dash-grade', 'sort', 'trend-range']) enhanceSelect(id);
-for (const id of ['dash-start', 'dash-end']) enhanceDate(id);
+for (const id of ['dash-station', 'dash-status', 'dash-grade', 'sort', 'trend-range', 'office-station']) enhanceSelect(id);
+for (const id of ['dash-start', 'dash-end', 'office-start', 'office-end']) enhanceDate(id);
 setView('dashboard');
 loadDashboard();

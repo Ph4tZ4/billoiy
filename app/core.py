@@ -465,6 +465,58 @@ class Store:
             owners = self.owner_map(db)
             return [self.entry_view(row, self.factory_rate(db, row['bill_date']), owners) for row in db.execute(query,args)]
 
+    def office_bills(self, station='', start='', end='', search='', state='', page=1):
+        """Factory bills (DataBase sheet) with whether each one has been brought in / paid."""
+        for value in (start, end):
+            if value:
+                try:
+                    date.fromisoformat(value)
+                except ValueError:
+                    raise ValueError('วันที่กรองข้อมูลไม่ถูกต้อง')
+        if state not in ('', 'waiting', 'received', 'paid'):
+            raise ValueError('สถานะไม่ถูกต้อง')
+        page = max(1, int(page or 1))
+        where, args = [], []
+        for clause, value in [('station=?', station), ('bill_date>=?', start), ('bill_date<=?', end), ('state=?', state)]:
+            if value:
+                where.append(clause); args.append(value)
+        if search:
+            where.append("(instr(LOWER(bill),LOWER(?))>0 OR instr(LOWER(COALESCE(plate,'')),LOWER(?))>0 OR instr(quota,?)>0)")
+            args += [search] * 3
+        # shortcut: computes bill_date for every bill per request; add a bills.bill_date column if it gets slow.
+        cte = """WITH base AS (SELECT b.bill,b.station,b.data,
+                normalize_bill_date(json_extract(b.data,'$[2]')) bill_date,
+                CAST(COALESCE(json_extract(b.data,'$[0]'),'') AS TEXT) quota,
+                json_extract(b.data,'$[6]') plate,
+                COALESCE(CAST(json_extract(b.data,'$[4]') AS REAL),0) weight,
+                COALESCE(CAST(json_extract(b.data,'$[5]') AS REAL),0) ccs,
+                COALESCE(CAST(json_extract(b.data,'$[7]') AS REAL),0) oil,
+                COALESCE(CAST(json_extract(b.data,'$[8]') AS REAL),0) liters,
+                CASE WHEN EXISTS(SELECT 1 FROM entries e WHERE UPPER(TRIM(e.bill))=UPPER(TRIM(b.bill)) AND e.paid=1) THEN 'paid'
+                     WHEN EXISTS(SELECT 1 FROM entries e WHERE UPPER(TRIM(e.bill))=UPPER(TRIM(b.bill))) THEN 'received'
+                     ELSE 'waiting' END state
+            FROM bills b), selected AS (SELECT * FROM base""" + (' WHERE ' + ' AND '.join(where) if where else '') + ') '
+        aggregate = """COUNT(*) count,COALESCE(SUM(weight),0) weight,COALESCE(SUM(oil),0) oil,COALESCE(SUM(liters),0) liters,
+            COALESCE(SUM(CASE WHEN ccs>0 THEN weight*ccs END)/NULLIF(SUM(CASE WHEN ccs>0 THEN weight END),0),0) avg_ccs,
+            COALESCE(SUM(state='waiting'),0) waiting,COALESCE(SUM(CASE WHEN state='waiting' THEN weight END),0) waiting_weight,
+            COALESCE(SUM(state='received'),0) received,COALESCE(SUM(CASE WHEN state='received' THEN weight END),0) received_weight,
+            COALESCE(SUM(state='paid'),0) paid,COALESCE(SUM(CASE WHEN state='paid' THEN weight END),0) paid_weight"""
+        with self.connect() as db:
+            db.execute('CREATE TEMP TABLE office_selected AS ' + cte + 'SELECT * FROM selected', args)
+            totals = dict(db.execute('SELECT ' + aggregate + ' FROM office_selected').fetchone())
+            stations = [dict(r) for r in db.execute(
+                'SELECT station,' + aggregate + ' FROM office_selected GROUP BY station ORDER BY weight DESC,station')]
+            rows = []
+            for r in db.execute('SELECT bill,station,data,bill_date,state FROM office_selected '
+                                "ORDER BY bill_date IS NULL,bill_date DESC,station,"
+                                "CAST(substr(bill,instr(bill,'/')+1) AS INTEGER) DESC LIMIT 100 OFFSET ?", ((page-1)*100,)):
+                rows.append(dict(bill=r['bill'], station=r['station'], bill_date=r['bill_date'],
+                                 state=r['state'], data=json.loads(r['data'])))
+            available = [r[0] for r in db.execute('SELECT DISTINCT station FROM bills ORDER BY 1')]
+            office = db.execute('SELECT sent_at,created FROM office_imports ORDER BY id DESC LIMIT 1').fetchone()
+        return dict(totals=totals, stations=stations, rows=rows, page=page, available_stations=available,
+                    office=dict(office) if office else None)
+
     def import_excel(self, path, include_entries=False):
         book = openpyxl.load_workbook(path, read_only=True, data_only=True)
         try:

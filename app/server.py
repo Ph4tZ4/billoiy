@@ -44,6 +44,10 @@ def create_app(db_path=None, viewer_only=False, request_lock=None, web_host_mode
 
     request_lock=request_lock or threading.RLock()
     app.config['REQUEST_LOCK']=request_lock
+    sheet_id,sheet_key=os.environ.get('BILLOIY_SHEET_ID','').strip(),os.environ.get('GOOGLE_API_KEY','').strip()
+    if web_host_mode and sheet_id and sheet_key:
+        from .sheet_sync import start
+        start(store,office,ops,request_lock,sheet_id,sheet_key)
 
     @app.teardown_request
     def unlock(error):
@@ -303,6 +307,10 @@ def create_app(db_path=None, viewer_only=False, request_lock=None, web_host_mode
     @app.get('/api/dashboard')
     def dashboard():
         return jsonify(store.dashboard(**{key:request.args.get(key,'') for key in ('station','start','end','status','grade')}))
+
+    @app.get('/api/office-bills')
+    def office_bills():
+        return jsonify(store.office_bills(**{key:request.args.get(key,'') for key in ('station','start','end','search','state','page')}))
 
     @app.get('/api/bill')
     def bill_preview():

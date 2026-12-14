@@ -2,6 +2,7 @@
 #   BILLOIY_ADMIN_PASSWORD=...
 #   TUNNEL_TOKEN=...   (Cloudflare Zero Trust tunnel; public hostname -> http://billoiy:8080)
 #   COMPOSE_PROFILES=tunnel   (add once TUNNEL_TOKEN is set, to start cloudflared)
+#   BILLOIY_SHEET_ID=... + GOOGLE_API_KEY=...   (optional: mirror the office Google Sheet every minute)
 name: billoiy
 
 services:
@@ -11,6 +12,8 @@ services:
     environment:
       PORT: "8080"
       BILLOIY_ADMIN_PASSWORD: ${BILLOIY_ADMIN_PASSWORD:-}
+      BILLOIY_SHEET_ID: ${BILLOIY_SHEET_ID:-}
+      GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
     volumes:
       - ../billoiy_data:/data
     # Caps so BillOiy can never starve other projects on the same VPS.
