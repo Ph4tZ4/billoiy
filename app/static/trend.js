@@ -55,8 +55,8 @@ class TrendModel {
 
 if (typeof module !== 'undefined' && module.exports) module.exports = { TrendModel, trendDay, trendIso, trendMonthStart };
 
-if (typeof document !== 'undefined') {
-  const model = new TrendModel(), area = $('dash-trend'), tooltip = $('chart-tooltip');
+function mountTrend(ids) {
+  const model = new TrendModel(), area = $(ids.area), tooltip = $('chart-tooltip');
   let svg, plot, groups = [], frame = 0, touchStart, activeIdx = -1;
   const label = day => new Intl.DateTimeFormat('th-TH', { day: 'numeric', month: 'short', year: '2-digit', timeZone: 'UTC' }).format(new Date(Math.round(day) * TREND_DAY));
 
@@ -130,8 +130,8 @@ if (typeof document !== 'undefined') {
     svg.innerHTML = content;
 
     const range = model.presetBounds();
-    $('dash-period').textContent = label(range.start) + ' – ' + label(range.end);
-    $('trend-view-summary').textContent = `${label(range.start)} – ${label(range.end)} • ${fmt(totalWeight)} ตัน • ${fmt(totalCount, 0)} บิล${groups.some(r => r.end > r.start) ? ' • รวมหลายวันต่อแท่ง' : ''}`;
+    $(ids.period).textContent = label(range.start) + ' – ' + label(range.end);
+    $(ids.summary).textContent = `${label(range.start)} – ${label(range.end)} • ${fmt(totalWeight)} ตัน • ${fmt(totalCount, 0)} บิล${groups.some(r => r.end > r.start) ? ' • รวมหลายวันต่อแท่ง' : ''}`;
   }
 
   function schedule() { tooltip.hidden = true; highlight(-1); if (!frame) frame = requestAnimationFrame(draw); }
@@ -171,8 +171,15 @@ if (typeof document !== 'undefined') {
     svg.addEventListener('focusout', () => show(-1));
   }
 
-  window.updateTrend = rows => { model.today = trendToday(); model.update(rows); draw(); };
-  window.clearTrend = () => { model.update([]); draw(); };
-  $('trend-range').addEventListener('change', () => { model.select($('trend-range').value); schedule(); });
+  $(ids.range).addEventListener('change', () => { model.select($(ids.range).value); schedule(); });
   new ResizeObserver(schedule).observe(area);
+  return { update: rows => { model.today = trendToday(); model.update(rows); draw(); }, clear: () => { model.update([]); draw(); } };
+}
+
+if (typeof document !== 'undefined') {
+  const dash = mountTrend({ area: 'dash-trend', period: 'dash-period', summary: 'trend-view-summary', range: 'trend-range' });
+  window.updateTrend = dash.update;
+  window.clearTrend = dash.clear;
+  const office = mountTrend({ area: 'office-trend', period: 'office-period', summary: 'office-trend-summary', range: 'office-trend-range' });
+  window.updateOfficeTrend = office.update;
 }

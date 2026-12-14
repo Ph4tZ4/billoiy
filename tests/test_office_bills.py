@@ -39,6 +39,17 @@ class OfficeBillsTest(unittest.TestCase):
         self.assertEqual(self.store.office_bills(page=2)['rows'], [])
         with self.assertRaises(ValueError):
             self.store.office_bills(state='bogus')
+        with self.assertRaises(ValueError):
+            self.store.office_bills(issue='bogus')
+        self.assertEqual([d['date'] for d in result['daily']], ['2026-12-06', '2026-12-07', '2026-12-08'])
+        self.assertEqual(result['grades'], [dict(grade='1', count=3, weight=30)])
+        self.assertEqual(result['available_grades'], ['1'])
+        self.assertEqual(self.store.office_bills(grade='1')['totals']['count'], 3)
+        self.assertEqual(self.store.office_bills(grade='2')['totals']['count'], 0)
+        self.assertEqual(totals['oil_bills'], 3)
+        self.assertEqual(self.store.office_bills(issue='oil_bills')['totals']['count'], 3)
+        self.assertEqual(self.store.office_bills(issue='no_ccs')['totals']['count'], 0)
+        self.assertEqual(totals['overdue'], 1)  # TEST042/3 dated 2026-12-08, never brought in
 
         headers = {'X-App-Token': self.app.config['TOKEN']}
         response = self.app.test_client().get('/api/office-bills?state=received', headers=headers)

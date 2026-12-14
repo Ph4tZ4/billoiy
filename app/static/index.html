@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>BillOiy — ระบบงานอ้อย 2570</title>
-  <link rel="icon" type="image/png" href="logo-web.png">
+  <link rel="icon" type="image/png" href="/logo-web.png?v=2">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -368,32 +368,14 @@
       <div class="page-heading">
         <div>
           <h1>ข้อมูลบิลโรงงาน</h1>
-          <p id="office-context" class="station-sub">ข้อมูลจากชีต DataBase • อัปเดตทุกวัน</p>
+          <p class="station-sub">บิลทั้งหมดจากชีต DataBase ของโรงงาน • ดูว่าบิลไหนลูกค้ามาเบิกเงินแล้วหรือยัง</p>
+        </div>
+        <div class="heading-actions">
+          <button type="button" class="button secondary" id="office-refresh">
+            <svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg> อัปเดตข้อมูล
+          </button>
         </div>
       </div>
-
-      <section class="stats office-stats" aria-label="สรุปบิลโรงงาน">
-        <article>
-          <div class="stat-label"><span>บิลจากโรงงาน</span><svg class="ico" aria-hidden="true"><use href="#i-receipt"/></svg></div>
-          <strong id="office-count">0</strong>
-          <small id="office-count-sub">บิลตามตัวกรอง</small>
-        </article>
-        <article>
-          <div class="stat-label"><span>น้ำหนักอ้อยสุทธิ</span><svg class="ico" aria-hidden="true"><use href="#i-scale"/></svg></div>
-          <strong id="office-weight">0.00 <em>ตัน</em></strong>
-          <small id="office-ccs">CCS เฉลี่ย 0.00</small>
-        </article>
-        <article>
-          <div class="stat-label"><span>ยังไม่มาเบิก</span><svg class="ico" aria-hidden="true"><use href="#i-alert"/></svg></div>
-          <strong id="office-waiting">0</strong>
-          <small id="office-waiting-sub">0.00 ตัน</small>
-        </article>
-        <article class="money-card">
-          <div class="stat-label"><span>มาเบิกแล้ว</span><svg class="ico" aria-hidden="true"><use href="#i-wallet"/></svg></div>
-          <strong id="office-received">0</strong>
-          <small id="office-received-sub">จ่ายแล้ว 0</small>
-        </article>
-      </section>
 
       <form id="office-filters" class="dash-filters" aria-label="ตัวกรองบิลโรงงาน">
         <label>สถานี
@@ -405,16 +387,91 @@
         <label>ถึงวันที่บิล
           <input id="office-end" type="text" inputmode="numeric" placeholder="วว/ดด/ปปปป" autocomplete="off">
         </label>
+        <label>การมาเบิก
+          <select id="office-state">
+            <option value="">ทุกสถานะ</option>
+            <option value="waiting">ยังไม่มาเบิก</option>
+            <option value="received">มาเบิกแล้ว (ยังไม่จ่าย)</option>
+            <option value="paid">จ่ายแล้ว</option>
+          </select>
+        </label>
+        <label>เกรดอ้อย
+          <select id="office-grade"><option value="">ทุกเกรด</option></select>
+        </label>
+        <label>ต้องตรวจสอบ
+          <select id="office-issue">
+            <option value="">ทั้งหมด</option>
+            <option value="overdue">ค้างเบิกเกิน 3 วัน</option>
+            <option value="no_ccs">ยังไม่มีค่า CCS</option>
+            <option value="no_plate">ไม่มีทะเบียนรถ</option>
+            <option value="undated">วันที่อ่านไม่ได้</option>
+            <option value="oil_bills">มีค่าน้ำมัน</option>
+          </select>
+        </label>
         <label>ค้นหา
           <input id="office-search" type="search" placeholder="เลขบิล, โควตา, ทะเบียน…" autocomplete="off">
         </label>
+        <button type="button" id="office-reset" class="button secondary">ล้างตัวกรอง</button>
       </form>
+      <div id="office-context" class="dash-context" role="status" aria-live="polite">กำลังโหลด…</div>
+      <div id="office-kpis" class="dash-kpis-wrap"></div>
 
-      <div id="office-chips" class="quick-filters" role="group" aria-label="กรองตามสถานะบิล">
-        <button type="button" class="filter-chip active" data-office-state="" aria-pressed="true">ทั้งหมด</button>
-        <button type="button" class="filter-chip" data-office-state="waiting" aria-pressed="false">ยังไม่มาเบิก</button>
-        <button type="button" class="filter-chip" data-office-state="received" aria-pressed="false">มาเบิกแล้ว (ยังไม่จ่าย)</button>
-        <button type="button" class="filter-chip" data-office-state="paid" aria-pressed="false">จ่ายแล้ว</button>
+      <div class="dash-grid">
+        <article class="chart-card trend-card">
+          <div class="chart-heading trend-heading">
+            <div class="trend-title">
+              <h2>อ้อยเข้าโรงงานรายวัน</h2>
+              <p>น้ำหนักสุทธิตามวันที่บิล • หน่วยตัน</p>
+              <span id="office-period" class="trend-period"></span>
+            </div>
+            <div class="trend-filter">
+              <label>ช่วงเวลา
+                <select id="office-trend-range" aria-label="ช่วงเวลาของกราฟ">
+                  <option value="today">วันนี้</option>
+                  <option value="7d">7 วัน</option>
+                  <option value="1m">1 เดือน</option>
+                  <option value="3m">3 เดือน</option>
+                  <option value="6m">6 เดือน</option>
+                  <option value="1y">1 ปี</option>
+                  <option value="all" selected>ทั้งหมด</option>
+                </select>
+              </label>
+            </div>
+          </div>
+          <div id="office-trend"></div>
+          <div id="office-trend-summary" class="trend-view-summary" role="status" aria-live="polite"></div>
+          <p class="chart-note trend-help">แตะหรือวางเมาส์บนแท่งเพื่อดูน้ำหนักและจำนวนบิล</p>
+        </article>
+        <article class="chart-card">
+          <div class="chart-heading">
+            <div>
+              <h2>สถานีที่ส่งอ้อยมากที่สุด</h2>
+              <p>10 อันดับตามน้ำหนักสุทธิ</p>
+            </div>
+          </div>
+          <div id="office-ranking"></div>
+        </article>
+      </div>
+
+      <div class="dash-grid lower-grid">
+        <article class="chart-card">
+          <div class="chart-heading">
+            <div>
+              <h2>รายการที่ควรตรวจสอบ</h2>
+              <p>กดเพื่อกรองดูเฉพาะบิลกลุ่มนั้น</p>
+            </div>
+          </div>
+          <div id="office-quality"></div>
+        </article>
+        <article class="chart-card">
+          <div class="chart-heading">
+            <div>
+              <h2>สัดส่วนเกรดอ้อย</h2>
+              <p>น้ำหนักสุทธิแต่ละเกรด</p>
+            </div>
+          </div>
+          <div id="office-grades"></div>
+        </article>
       </div>
 
       <section class="list-panel dash-stations">
@@ -432,9 +489,11 @@
                 <th class="num">จำนวนบิล</th>
                 <th class="num">น้ำหนัก (ตัน)</th>
                 <th class="num">CCS เฉลี่ย</th>
+                <th class="num">น้ำมัน (บาท)</th>
                 <th class="num">ยังไม่มาเบิก</th>
                 <th class="num">มาเบิกแล้ว</th>
                 <th class="num">จ่ายแล้ว</th>
+                <th class="num">มาเบิกแล้ว (%)</th>
               </tr>
             </thead>
             <tbody id="office-station-rows"></tbody>
@@ -446,7 +505,7 @@
         <div class="list-heading">
           <div>
             <h2>รายการบิล</h2>
-            <span>เรียงวันที่บิลล่าสุดก่อน</span>
+            <span>เรียงวันที่บิลล่าสุดก่อน • ใช้ตัวกรองด้านบน</span>
           </div>
         </div>
         <div class="table-wrap">
@@ -459,7 +518,7 @@
                 <th class="num">น้ำหนัก (ตัน)</th>
                 <th class="num">CCS / เกรด</th>
                 <th class="num">น้ำมัน (บาท / ลิตร)</th>
-                <th>สถานะ</th>
+                <th>การมาเบิก</th>
               </tr>
             </thead>
             <tbody id="office-rows"></tbody>
@@ -474,6 +533,7 @@
           </div>
         </footer>
       </section>
+      <p class="dash-definition">ยังไม่มาเบิก = บิลที่โรงงานออกแล้วแต่ยังไม่มีการยิงบิลในชีตสถานี • มาเบิกแล้ว = ยิงบิลแล้วแต่ยังไม่บันทึกจ่ายเงิน • CCS เฉลี่ยถ่วงตามน้ำหนัก เฉพาะบิลที่มี CCS</p>
     </section>
 
     <section id="operations-view" hidden>

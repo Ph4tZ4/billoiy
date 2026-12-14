@@ -577,7 +577,6 @@ p { color: var(--muted); line-height: 1.6; margin: 0; }
 
 .stats small { font-size: 12px; color: var(--muted); }
 .stats .money-card { background: var(--brand-soft); border-color: var(--brand-border); }
-.office-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .money-card strong { color: var(--brand-ink); }
 
 .scan-panel {
@@ -1066,6 +1065,7 @@ td small { display: block; font-size: 12px; color: var(--muted); margin-top: 2px
 .seg-paid { background: #266033; }
 .seg-unpaid { background: #e09f24; }
 .seg-pending { background: #9db0a2; }
+.seg-received { background: #3f7fbf; }
 
 .metric-grid {
   display: grid;
@@ -1228,6 +1228,7 @@ td small { display: block; font-size: 12px; color: var(--muted); margin-top: 2px
 .grade-row:last-child { border-bottom: 0; }
 .grade-name { display: flex; align-items: center; gap: 8px; color: var(--ink); font-weight: 600; }
 .grade-dot { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+.metric-item .grade-dot { display: inline-block; margin-right: 6px; vertical-align: baseline; }
 .grade-val { display: flex; align-items: baseline; gap: 10px; font-variant-numeric: tabular-nums; }
 .grade-val strong { color: var(--ink); font-weight: 650; }
 .grade-val span { color: var(--muted); font-size: 12px; min-width: 48px; text-align: right; }
@@ -2110,7 +2111,6 @@ dialog::backdrop {
   .metric-grid { grid-template-columns: 1fr; }
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .stats .money-card { grid-column: 1 / -1; }
-  .office-stats .money-card { grid-column: auto; }
   .stats strong { font-size: 22px; }
   .shortcut { display: none; }
   .preview-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

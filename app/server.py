@@ -310,7 +310,7 @@ def create_app(db_path=None, viewer_only=False, request_lock=None, web_host_mode
 
     @app.get('/api/office-bills')
     def office_bills():
-        return jsonify(store.office_bills(**{key:request.args.get(key,'') for key in ('station','start','end','search','state','page')}))
+        return jsonify(store.office_bills(**{key:request.args.get(key,'') for key in ('station','start','end','search','state','grade','issue','page')}))
 
     @app.get('/api/bill')
     def bill_preview():

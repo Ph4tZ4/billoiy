@@ -28,7 +28,7 @@ const originalSelectStation = selectStation;
 selectStation = async s => { setView('entries'); return originalSelectStation(s); };
 
 const comboControls={};
-function enhanceSelect(id, { searchable = !['dash-status', 'dash-grade', 'bulk-grade', 'trend-range', 'sort'].includes(id) } = {}) {
+function enhanceSelect(id, { searchable = !['dash-status', 'dash-grade', 'bulk-grade', 'trend-range', 'sort', 'office-state', 'office-grade', 'office-issue', 'office-trend-range'].includes(id) } = {}) {
   const select = $(id);
   if (comboControls[id]) return;
   select.hidden = true;
@@ -456,31 +456,100 @@ $('dash-quality').onclick = async e => {
 };
 
 const OFFICE_STATES = { waiting: 'ยังไม่มาเบิก', received: 'มาเบิกแล้ว', paid: 'จ่ายแล้ว' };
-let officePage = 1, officeState = '', officeVersion = 0, officeTimer;
+const OFFICE_FILTERS = ['office-station', 'office-state', 'office-grade', 'office-issue'];
+let officePage = 1, officeVersion = 0, officeTimer;
+const pct = (part, whole) => whole ? part * 100 / whole : 0;
+
+function renderOfficeKpis(t) {
+  const came = t.received + t.paid, cameWeight = t.received_weight + t.paid_weight;
+  const share = [['seg-unpaid', t.waiting], ['seg-received', t.received], ['seg-paid', t.paid]]
+    .map(([cls, n]) => `<span class="stacked-seg ${cls}" style="width:${pct(n, t.count)}%"></span>`).join('');
+  return `<div class="kpi-hero-grid">
+    <article class="kpi-card">
+      <div class="stat-label"><span>บิลจากโรงงาน</span><svg class="ico" aria-hidden="true"><use href="#i-receipt"/></svg></div>
+      <strong>${fmt(t.count, 0)} <em>บิล</em></strong>
+      <small>${fmt(t.stations, 0)} สถานี • ${t.first_date ? dateLabel(t.first_date) + ' – ' + dateLabel(t.last_date) : 'ยังไม่มีวันที่'}</small>
+    </article>
+    <article class="kpi-card accent">
+      <div class="stat-label"><span>น้ำหนักอ้อยสุทธิ</span><svg class="ico" aria-hidden="true"><use href="#i-scale"/></svg></div>
+      <strong>${fmt(t.weight)} <em>ตัน</em></strong>
+      <small>เฉลี่ย ${fmt(t.avg_weight)} ตัน / บิล</small>
+    </article>
+    <article class="kpi-card">
+      <div class="stat-label"><span>CCS เฉลี่ย</span><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg></div>
+      <strong>${fmt(t.avg_ccs)} <em>CCS</em></strong>
+      <small>ถ่วงตามน้ำหนัก • ยังไม่มี CCS ${fmt(t.no_ccs, 0)} บิล</small>
+    </article>
+    <article class="kpi-card ${t.waiting ? 'loss-card' : ''}">
+      <div class="stat-label"><span>ยังไม่มาเบิก</span><svg class="ico" aria-hidden="true"><use href="#i-alert"/></svg></div>
+      <strong>${fmt(t.waiting, 0)} <em>บิล</em></strong>
+      <small>${fmt(t.waiting_weight)} ตัน • ค้างเกิน 3 วัน ${fmt(t.overdue, 0)} บิล</small>
+    </article>
+  </div>
+  <div class="kpi-breakdown-grid">
+    <article class="summary-card">
+      <div class="summary-card-head"><h3>ความคืบหน้าการมาเบิกเงิน</h3><span>มาเบิกแล้ว ${t.count ? fmt(pct(came, t.count), 1) + '%' : '—'}</span></div>
+      <div class="stacked-bar" aria-hidden="true">${share}</div>
+      <div class="metric-grid">
+        <div class="metric-item"><span><span class="grade-dot" style="background:#e09f24"></span>ยังไม่มาเบิก</span><strong>${fmt(t.waiting, 0)} บิล • ${fmt(t.waiting_weight)} ตัน</strong></div>
+        <div class="metric-item"><span><span class="grade-dot" style="background:#3f7fbf"></span>มาเบิกแล้ว (ยังไม่จ่าย)</span><strong>${fmt(t.received, 0)} บิล • ${fmt(t.received_weight)} ตัน</strong></div>
+        <div class="metric-item"><span><span class="grade-dot" style="background:#266033"></span>จ่ายแล้ว</span><strong class="pos">${fmt(t.paid, 0)} บิล • ${fmt(t.paid_weight)} ตัน</strong></div>
+        <div class="metric-item"><span>รวมมาเบิกแล้ว</span><strong>${fmt(came, 0)} บิล • ${fmt(cameWeight)} ตัน</strong></div>
+      </div>
+    </article>
+    <article class="summary-card">
+      <div class="summary-card-head"><h3>ค่าน้ำมันตามบิลโรงงาน</h3><span>${fmt(t.oil_bills, 0)} บิลมีน้ำมัน</span></div>
+      <div class="stacked-bar" aria-hidden="true"><span class="stacked-seg seg-pending" style="width:${pct(t.oil_bills, t.count)}%"></span></div>
+      <div class="metric-grid">
+        <div class="metric-item"><span>ค่าน้ำมันรวม</span><strong>${fmt(t.oil)} บ.</strong></div>
+        <div class="metric-item"><span>ปริมาณน้ำมันรวม</span><strong>${fmt(t.liters)} ลิตร</strong></div>
+        <div class="metric-item"><span>ราคาเฉลี่ย</span><strong>${t.liters ? fmt(t.oil / t.liters) : '—'} บ./ลิตร</strong></div>
+        <div class="metric-item"><span>น้ำมันต่อตันอ้อย</span><strong>${t.weight ? fmt(t.oil / t.weight) : '—'} บ./ตัน</strong></div>
+      </div>
+    </article>
+  </div>`;
+}
+
+function officeQuality(t) {
+  const row = (issue, label, value, tone) =>
+    `<button type="button" class="quality-row clickable" data-office-issue="${issue}"><span>${label} <small>กดเพื่อดูรายการ</small></span>` +
+    `<strong class="${value ? tone : ''}">${fmt(value, 0)} บิล ›</strong></button>`;
+  return row('overdue', 'ค้างเบิกเกิน 3 วัน', t.overdue, 'danger-num') +
+    row('no_ccs', 'ยังไม่มีค่า CCS', t.no_ccs, 'attention') +
+    row('no_plate', 'ไม่มีทะเบียนรถ', t.no_plate, 'attention') +
+    row('undated', 'วันที่บิลอ่านไม่ได้', t.undated, 'attention') +
+    row('oil_bills', 'บิลที่มีค่าน้ำมัน', t.oil_bills, '');
+}
+
 async function loadOffice() {
   const version = ++officeVersion;
+  $('office-view').setAttribute('aria-busy', 'true');
   try {
     const start = calendarControls['office-start'].getIso(), end = calendarControls['office-end'].getIso();
     if (start === null || end === null) throw Error('กรุณากรอกวันที่เป็นรูปแบบ วว/ดด/ปปปป');
-    const data = await api('/api/office-bills?' + new URLSearchParams({
-      station: $('office-station').value, start, end, search: $('office-search').value.trim(), state: officeState, page: officePage }));
+    const filters = { station: $('office-station').value, start, end, state: $('office-state').value,
+      grade: $('office-grade').value, issue: $('office-issue').value, search: $('office-search').value.trim() };
+    const data = await api('/api/office-bills?' + new URLSearchParams({ ...filters, page: officePage }));
     if (version !== officeVersion) return;
     options('office-station', data.available_stations, 'ทุกสถานี');
+    options('office-grade', data.available_grades, 'ทุกเกรด');
     const t = data.totals;
-    $('office-context').textContent = 'ข้อมูลจากชีต DataBase' + (data.office ? ` • อัปเดตล่าสุด ${stamp(data.office.sent_at)}` : '');
-    $('office-count').textContent = fmt(t.count, 0);
-    $('office-count-sub').textContent = `น้ำมัน ${fmt(t.oil)} บาท • ${fmt(t.liters)} ลิตร`;
-    $('office-weight').innerHTML = fmt(t.weight) + ' <em>ตัน</em>';
-    $('office-ccs').textContent = `CCS เฉลี่ย ${fmt(t.avg_ccs)}`;
-    $('office-waiting').textContent = fmt(t.waiting, 0);
-    $('office-waiting-sub').textContent = `${fmt(t.waiting_weight)} ตัน`;
-    $('office-received').textContent = fmt(t.received + t.paid, 0);
-    $('office-received-sub').textContent = `${fmt(t.received_weight + t.paid_weight)} ตัน • จ่ายแล้ว ${fmt(t.paid, 0)} บิล`;
+    const active = [filters.station, filters.start && 'ตั้งแต่ ' + dateLabel(filters.start), filters.end && 'ถึง ' + dateLabel(filters.end),
+      filters.state && OFFICE_STATES[filters.state], filters.grade && 'เกรด ' + filters.grade,
+      filters.issue && $('office-issue').selectedOptions[0].text, filters.search && `ค้นหา "${filters.search}"`].filter(Boolean);
+    $('office-context').textContent = `แสดง ${fmt(t.count, 0)} จาก ${fmt(data.bounds.total, 0)} บิล • ${active.join(' • ') || 'ไม่มีตัวกรอง'}` +
+      (data.office ? ` • ข้อมูลอัปเดตล่าสุด ${stamp(data.office.sent_at)}` : '');
+    $('office-kpis').innerHTML = renderOfficeKpis(t);
+    window.updateOfficeTrend(data.daily);
+    $('office-ranking').innerHTML = bars(data.stations.slice(0, 10), 'station', 'weight', 'ตัน');
+    $('office-quality').innerHTML = officeQuality(t);
+    $('office-grades').innerHTML = renderGrades(data.grades);
     $('office-station-rows').innerHTML = data.stations.map(s =>
       `<tr><td><button type="button" class="station-link" data-office-station="${esc(s.station)}">${esc(s.station)}</button></td>` +
       `<td class="num">${fmt(s.count, 0)}</td><td class="num">${fmt(s.weight)}</td><td class="num">${fmt(s.avg_ccs)}</td>` +
-      `<td class="num">${fmt(s.waiting, 0)}</td><td class="num">${fmt(s.received, 0)}</td><td class="num">${fmt(s.paid, 0)}</td></tr>`
-    ).join('') || '<tr><td colspan="7" class="chart-empty">ไม่มีข้อมูลที่ตรงกับตัวกรอง</td></tr>';
+      `<td class="num">${fmt(s.oil)}</td><td class="num">${fmt(s.waiting, 0)}</td><td class="num">${fmt(s.received, 0)}</td>` +
+      `<td class="num">${fmt(s.paid, 0)}</td><td class="num">${fmt(pct(s.received + s.paid, s.count), 1)}%</td></tr>`
+    ).join('') || '<tr><td colspan="9" class="chart-empty">ไม่มีข้อมูลที่ตรงกับตัวกรอง</td></tr>';
     $('office-rows').innerHTML = data.rows.map(r => {
       const d = r.data, quota = typeof d[0] === 'number' ? String(Math.trunc(d[0])) : d[0];
       return `<tr><td><strong>${esc(r.bill)}</strong><small>${esc(quota ?? '')}</small></td>` +
@@ -496,39 +565,43 @@ async function loadOffice() {
     $('office-prev').disabled = officePage <= 1;
     $('office-next').disabled = officePage >= pages;
   } catch (error) {
-    if (version === officeVersion) $('office-context').textContent = 'โหลดข้อมูลบิลโรงงานไม่สำเร็จ: ' + error.message;
+    if (version === officeVersion) {
+      $('office-context').innerHTML = `<div class="error-banner" style="width:100%;margin:0"><span>โหลดข้อมูลบิลโรงงานไม่สำเร็จ: ${esc(error.message)}</span><button type="button" class="button secondary" id="office-retry">ลองใหม่</button></div>`;
+      $('office-retry').onclick = loadOffice;
+    }
+  } finally {
+    if (version === officeVersion) $('office-view').setAttribute('aria-busy', 'false');
   }
 }
 function scheduleOffice() { officePage = 1; clearTimeout(officeTimer); officeTimer = setTimeout(loadOffice, 250); }
+function setOfficeFilter(id, value) { $(id).value = value; syncCombo(id); scheduleOffice(); }
 $('office-nav').onclick = () => { setView('office'); loadOffice(); };
 $('office-filters').onsubmit = e => e.preventDefault();
-$('office-station').addEventListener('change', scheduleOffice);
+$('office-refresh').onclick = loadOffice;
+for (const id of OFFICE_FILTERS) $(id).addEventListener('change', scheduleOffice);
 for (const id of ['office-start', 'office-end', 'office-search']) $(id).addEventListener('input', scheduleOffice);
-$('office-prev').onclick = () => { officePage--; loadOffice(); };
-$('office-next').onclick = () => { officePage++; loadOffice(); };
-$('office-chips').onclick = e => {
-  const chip = e.target.closest('[data-office-state]');
-  if (!chip) return;
-  officeState = chip.dataset.officeState;
-  for (const btn of $('office-chips').querySelectorAll('[data-office-state]')) {
-    btn.classList.toggle('active', btn === chip);
-    btn.setAttribute('aria-pressed', String(btn === chip));
-  }
+$('office-reset').onclick = () => {
+  $('office-filters').reset();
+  for (const id of OFFICE_FILTERS) syncCombo(id);
+  for (const id of ['office-start', 'office-end']) calendarControls[id].sync();
   scheduleOffice();
 };
+$('office-prev').onclick = () => { officePage--; loadOffice(); };
+$('office-next').onclick = () => { officePage++; loadOffice(); };
 $('office-station-rows').onclick = e => {
   const button = e.target.closest('[data-office-station]');
-  if (!button) return;
-  $('office-station').value = button.dataset.officeStation;
-  syncCombo('office-station');
-  scheduleOffice();
+  if (button) setOfficeFilter('office-station', button.dataset.officeStation);
+};
+$('office-quality').onclick = e => {
+  const button = e.target.closest('[data-office-issue]');
+  if (button) setOfficeFilter('office-issue', button.dataset.officeIssue);
 };
 
 document.addEventListener('keydown', e => {
   if (e.key === 'F2' && !viewOnly && currentView !== 'entries') { setView('entries'); $('barcode').focus(); }
 });
 
-for (const id of ['dash-station', 'dash-status', 'dash-grade', 'sort', 'trend-range', 'office-station']) enhanceSelect(id);
+for (const id of ['dash-station', 'dash-status', 'dash-grade', 'sort', 'trend-range', 'office-station', 'office-state', 'office-grade', 'office-issue', 'office-trend-range']) enhanceSelect(id);
 for (const id of ['dash-start', 'dash-end', 'office-start', 'office-end']) enhanceDate(id);
 setView('dashboard');
 loadDashboard();
