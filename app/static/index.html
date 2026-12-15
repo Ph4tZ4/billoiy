@@ -3,11 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#266033">
   <title>BillOiy — ระบบงานอ้อย 2570</title>
   <link rel="icon" type="image/png" href="/logo-web.png?v=2">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <a class="skip-link" href="#main">ข้ามไปยังเนื้อหาหลัก</a>
   <svg xmlns="http://www.w3.org/2000/svg" hidden aria-hidden="true">
     <symbol id="i-dashboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></symbol>
     <symbol id="i-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/></symbol>
@@ -88,7 +90,7 @@
     </div>
   </aside>
 
-  <main>
+  <main id="main" tabindex="-1">
     <header class="topbar">
       <div class="topbar-left">
         <button type="button" id="menu-toggle" class="menu-toggle" aria-label="เปิดเมนู" aria-controls="sidebar" aria-expanded="false">
@@ -102,6 +104,7 @@
       <section class="page-heading">
         <div>
           <h1>รายการรับอ้อย</h1>
+          <p class="page-sub">ยิงบาร์โค้ดรับบิล ตรวจสถานะ และแก้ไขราคาในที่เดียว</p>
           <p id="subtitle" class="station-sub" hidden></p>
         </div>
         <div class="heading-actions">
@@ -115,6 +118,29 @@
             <svg class="ico" aria-hidden="true"><use href="#i-download"/></svg> ส่งออกรายการ
           </button>
         </div>
+      </section>
+
+      <section class="scan-panel" id="scan-panel" aria-labelledby="scan-title">
+        <div class="scan-heading">
+          <span class="scan-icon" aria-hidden="true"><svg class="ico"><use href="#i-barcode"/></svg></span>
+          <div>
+            <h2 id="scan-title">ยิงบาร์โค้ดรับอ้อย</h2>
+            <p>ใช้เครื่องสแกนที่ส่ง Enter ท้ายเลขบิล หรือพิมพ์แล้วกด Enter</p>
+          </div>
+          <span id="scan-queue-badge" class="queue-badge" hidden>คิวรอ 0</span>
+          <span class="shortcut"><kbd>F2</kbd> โฟกัสช่องยิงบิล</span>
+        </div>
+        <form id="scan-form">
+          <label class="bill-field">เลขที่บิลรับอ้อย
+            <input id="barcode" autocomplete="off" placeholder="เช่น CR6869MPL041/3" required>
+          </label>
+          <label>เบรค (+)
+            <input id="brake" type="number" step="0.01" value="0" required>
+          </label>
+          <button type="submit" id="scan-button" class="button primary">รับบิล</button>
+        </form>
+        <div id="scan-message" class="message" role="status" aria-live="polite">พร้อมรับบาร์โค้ด</div>
+        <div id="scan-preview" class="scan-preview" hidden></div>
       </section>
 
       <section class="stats" aria-label="สรุปรายการในมุมมองปัจจุบัน">
@@ -135,28 +161,6 @@
         </article>
       </section>
 
-      <section class="scan-panel" id="scan-panel">
-        <div class="scan-heading">
-          <span class="scan-icon" aria-hidden="true"><svg class="ico"><use href="#i-barcode"/></svg></span>
-          <div>
-            <h2>ยิงบาร์โค้ดรับอ้อย</h2>
-            <p>ใช้เครื่องสแกนที่ส่ง Enter ท้ายเลขบิล หรือพิมพ์แล้วกด Enter</p>
-          </div>
-          <span id="scan-queue-badge" class="queue-badge" hidden>คิวรอ 0</span>
-          <span class="shortcut"><kbd>F2</kbd> โฟกัสช่องยิงบิล</span>
-        </div>
-        <form id="scan-form">
-          <label class="bill-field">เลขที่บิลรับอ้อย
-            <input id="barcode" autocomplete="off" placeholder="เช่น CR6869MPL041/3" required>
-          </label>
-          <label>เบรค (+)
-            <input id="brake" type="number" step="0.01" value="0" required>
-          </label>
-          <button type="submit" id="scan-button" class="button primary">รับบิล</button>
-        </form>
-        <div id="scan-message" class="message" role="status" aria-live="polite">พร้อมรับบาร์โค้ด</div>
-        <div id="scan-preview" class="scan-preview" hidden></div>
-      </section>
 
       <section class="list-panel">
         <div class="list-heading">
@@ -190,6 +194,7 @@
 
         <div class="table-wrap">
           <table>
+            <caption class="sr-only">รายการรับอ้อย</caption>
             <thead>
               <tr>
                 <th>เลขที่บิล / โควตา</th>
@@ -219,11 +224,11 @@
 
         <footer class="table-footer">
           <span id="pagination-text">0 รายการ</span>
-          <div>
+          <nav aria-label="เปลี่ยนหน้ารายการรับอ้อย">
             <button type="button" id="prev" class="button secondary">← ก่อนหน้า</button>
-            <span id="page-label">หน้า 1</span>
+            <span id="page-label" aria-live="polite">หน้า 1</span>
             <button type="button" id="next" class="button secondary">ถัดไป →</button>
-          </div>
+          </nav>
         </footer>
       </section>
     </div>
@@ -232,6 +237,7 @@
       <div class="page-heading">
         <div>
           <h1>Dashboard</h1>
+          <p class="page-sub">ภาพรวมน้ำหนักอ้อย ยอดเงินจ่าย กำไร / ขาดทุน และคุณภาพข้อมูลตามตัวกรอง</p>
         </div>
         <div class="heading-actions">
           <button type="button" class="button secondary" id="dash-refresh">
@@ -272,7 +278,7 @@
       </form>
 
       <div id="dash-context" class="dash-context" role="status" aria-live="polite">สรุปจากรายการที่บันทึกและนำเข้าในโปรแกรม</div>
-      <div id="dash-kpis" class="dash-kpis-wrap"></div>
+      <section id="dash-kpis" class="dash-kpis-wrap" aria-label="ตัวชี้วัดหลัก"></section>
 
       <div class="dash-grid">
         <article class="chart-card trend-card">
@@ -344,6 +350,7 @@
         </div>
         <div class="table-wrap">
           <table>
+            <caption class="sr-only">สรุปแต่ละสถานี (Dashboard)</caption>
             <thead>
               <tr>
                 <th>สถานี</th>
@@ -368,7 +375,7 @@
       <div class="page-heading">
         <div>
           <h1>ข้อมูลบิลโรงงาน</h1>
-          <p class="station-sub">บิลทั้งหมดจากชีต DataBase ของโรงงาน • ดูว่าบิลไหนลูกค้ามาเบิกเงินแล้วหรือยัง</p>
+          <p class="page-sub">บิลทั้งหมดจากชีต DataBase ของโรงงาน • ดูว่าบิลไหนลูกค้ามาเบิกเงินแล้วหรือยัง</p>
         </div>
         <div class="heading-actions">
           <button type="button" class="button secondary" id="office-refresh">
@@ -414,7 +421,7 @@
         <button type="button" id="office-reset" class="button secondary">ล้างตัวกรอง</button>
       </form>
       <div id="office-context" class="dash-context" role="status" aria-live="polite">กำลังโหลด…</div>
-      <div id="office-kpis" class="dash-kpis-wrap"></div>
+      <section id="office-kpis" class="dash-kpis-wrap" aria-label="ตัวชี้วัดบิลโรงงาน"></section>
 
       <div class="dash-grid">
         <article class="chart-card trend-card">
@@ -483,6 +490,7 @@
         </div>
         <div class="table-wrap">
           <table>
+            <caption class="sr-only">สรุปแต่ละสถานี (บิลโรงงาน)</caption>
             <thead>
               <tr>
                 <th>สถานี</th>
@@ -510,6 +518,7 @@
         </div>
         <div class="table-wrap">
           <table>
+            <caption class="sr-only">รายการบิลโรงงาน</caption>
             <thead>
               <tr>
                 <th>เลขที่บิล / โควตา</th>
@@ -526,11 +535,11 @@
         </div>
         <footer class="table-footer">
           <span id="office-page-text">0 บิล</span>
-          <div>
+          <nav aria-label="เปลี่ยนหน้ารายการบิลโรงงาน">
             <button type="button" id="office-prev" class="button secondary">← ก่อนหน้า</button>
-            <span id="office-page-label">หน้า 1</span>
+            <span id="office-page-label" aria-live="polite">หน้า 1</span>
             <button type="button" id="office-next" class="button secondary">ถัดไป →</button>
-          </div>
+          </nav>
         </footer>
       </section>
       <p class="dash-definition">ยังไม่มาเบิก = บิลที่โรงงานออกแล้วแต่ยังไม่มีการยิงบิลในชีตสถานี • มาเบิกแล้ว = ยิงบิลแล้วแต่ยังไม่บันทึกจ่ายเงิน • CCS เฉลี่ยถ่วงตามน้ำหนัก เฉพาะบิลที่มี CCS</p>
@@ -540,6 +549,7 @@
       <div class="page-heading">
         <div>
           <h1>จัดการข้อมูลและตั้งค่า</h1>
+          <p class="page-sub">ตรวจบิลที่ยิงไม่สำเร็จ ตั้งราคา สำรองข้อมูล และเปิดดูบนอุปกรณ์อื่น</p>
         </div>
       </div>
       <div class="settings-layout">
@@ -672,6 +682,7 @@
     </div>
     <div class="table-wrap">
       <table>
+        <caption class="sr-only">รายการที่ควรตรวจสอบ</caption>
         <thead>
           <tr>
             <th>เลขที่บิล</th>
