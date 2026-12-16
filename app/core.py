@@ -154,7 +154,7 @@ class Store:
                 ('workflow', 'INTEGER NOT NULL DEFAULT 0'), ('issued_at', 'TEXT'),
                 ('purchase_rate_id', 'INTEGER'), ('hold_reason', 'TEXT'),
                 ('paid_amount', 'REAL'), ('payment_snapshot', 'TEXT'),
-                ('manual_price', 'REAL'), ('manual_note', 'TEXT'),
+                ('manual_price', 'REAL'), ('manual_note', 'TEXT'), ('sheet_profit', 'REAL'),
             ]:
                 if name not in columns:db.execute(f'ALTER TABLE entries ADD COLUMN {name} {definition}')
             if 'bill_date' not in columns:
@@ -263,6 +263,8 @@ class Store:
                     figures['profit'] = round(figures['factory_money']-paid, 2)
             except (ValueError, InvalidOperation):
                 pass
+        if entry.get('sheet_profit') is not None:  # Google Sheet column R is the source of truth
+            figures['profit'] = entry['sheet_profit']
         return {**entry, **figures}
 
     @staticmethod
@@ -395,7 +397,7 @@ class Store:
                     THEN factory_revenue(ccs,weight,factory_base,factory_factor) END AS factory_money
             FROM selected), calculated AS (SELECT *,
                 CASE WHEN paid=1 THEN paid_amount ELSE current_amount END money,
-                factory_money - CASE WHEN paid=1 THEN paid_amount ELSE current_amount END profit
+                COALESCE(sheet_profit, factory_money - CASE WHEN paid=1 THEN paid_amount ELSE current_amount END) profit
             FROM quoted) """
         aggregate = """COUNT(*) count,COALESCE(SUM(profit),0) profit,COALESCE(SUM(factory_money),0) factory_money,COALESCE(SUM(CASE WHEN profit>0 THEN profit ELSE 0 END),0) profit_positive,COALESCE(SUM(CASE WHEN profit<0 THEN -profit ELSE 0 END),0) loss,COALESCE(SUM(weight),0) weight,COALESCE(SUM(money),0) money,
             COALESCE(SUM(CASE WHEN paid=1 THEN paid_amount ELSE 0 END),0) paid_money,COALESCE(SUM(CASE WHEN paid=0 AND price>0 AND status='OK' THEN money ELSE 0 END),0) unpaid_money,COALESCE(SUM(CASE WHEN price<=0 THEN weight ELSE 0 END),0) pending_weight,

@@ -16,8 +16,8 @@ def bill_row(bill):
     return [630762, 'ชาวไร่', bill, 'โรงงาน', STATION, 46362, 1, 15.26, 5.82, 9.44, 9.63, 'ลย 1']
 
 
-def scan_row(bill, price=1010, brake=''):
-    return [630762, bill, 46362, 1, 9.44, 9.63, 'ลย 1', '', '', price, brake] + [''] * 8 + [bill, 'OK']
+def scan_row(bill, price=1010, brake='', profit=''):
+    return [630762, bill, 46362, 1, 9.44, 9.63, 'ลย 1', '', '', price, brake] + [''] * 6 + [profit, ''] + [bill, 'OK']
 
 
 class SheetSyncTest(unittest.TestCase):
@@ -63,6 +63,15 @@ class SheetSyncTest(unittest.TestCase):
 
         self.sync(['T041/1', 'T041/2'], [])
         self.assertEqual(list(self.entries()), ['T041/2'])
+
+    def test_profit_comes_from_sheet_column_r(self):
+        self.sync(['T041/1', 'T041/2'], [scan_row('T041/1', profit=-123.45), scan_row('T041/2', profit=100)])
+        self.assertAlmostEqual(self.store.dashboard()['totals']['profit'], -23.45)
+        self.sync(['T041/1', 'T041/2'], [scan_row('T041/1', profit=50), scan_row('T041/2', profit=100)])
+        self.assertEqual(self.store.dashboard()['totals']['profit'], 150)
+        with self.store.connect() as db:
+            row = db.execute("SELECT * FROM entries WHERE bill='T041/1'").fetchone()
+            self.assertEqual(self.store.entry_view(row, self.store.factory_rate(db, row['bill_date']))['profit'], 50)
 
     def test_large_deletes_and_missing_bills_need_review(self):
         bills = [f'T041/{n}' for n in range(1, 4)]

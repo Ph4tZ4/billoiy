@@ -34,15 +34,15 @@ def fetch(sheet_id, key):
     base = API + quote(sheet_id)
     titles = [s['properties']['title'] for s in _get(f'{base}?fields=sheets.properties.title&key={quote(key)}')['sheets']]
     stations = ["'" + t.replace("'", "''") + "'!" for t in titles if t not in SKIP]
-    # Price (J) is pre-filled far below the data, so read A:I and T first and J:K only for rows in use.
+    # Price (J) is pre-filled far below the data, so read A:I and T first and J:R only for rows in use.
     first = _batch(base, key, ['DataBase!A1:N'] + [s + c for s in stations for c in ('A2:I', 'T2:T')])
     tables = {'DataBase': first[0]}
     heads = [(s, first[1 + 2*i], first[2 + 2*i]) for i, s in enumerate(stations)]
     heads = [(s, a, t) for s, a, t in heads if len(t) > 1 or len(a) > 1]
-    prices = _batch(base, key, [f'{s}J2:K{max(len(a), len(t)) + 1}' for s, a, t in heads]) if heads else []
+    prices = _batch(base, key, [f'{s}J2:R{max(len(a), len(t)) + 1}' for s, a, t in heads]) if heads else []
     for (s, a, t), jk in zip(heads, prices):
         tables[s[1:-2].replace("''", "'")] = [
-            _cells(a, i, 9) + _cells(jk, i, 2) + [''] * 8 + _cells(t, i, 1) for i in range(max(len(a), len(t)))]
+            _cells(a, i, 9) + _cells(jk, i, 9) + [''] + _cells(t, i, 1) for i in range(max(len(a), len(t)))]
     return tables
 
 
@@ -98,6 +98,7 @@ def sync_entries(store, scans, max_delete):
             entries.setdefault(normalize_bill(row['bill']), row)
         for bill, (title, row) in scans.items():
             price, brake = _number(row[9]), _number(row[10])
+            profit = row[17] if isinstance(row[17], (int, float)) and not isinstance(row[17], bool) else None  # sheet R wins
             manual = price if price > 0 else None
             note = NOTE if manual else None
             entry = entries.get(bill)
@@ -107,12 +108,16 @@ def sync_entries(store, scans, max_delete):
                 station, data = (record['station'], record['data']) if record else (
                     title, json.dumps(row[:9], ensure_ascii=False, default=str))
                 entry_id = db.execute("""
-                    INSERT INTO entries(station,bill,data,price,brake,run,workflow,status,manual_price,manual_note)
-                    VALUES(?,?,?,0,?,?,1,?,?,?)
+                    INSERT INTO entries(station,bill,data,price,brake,run,workflow,status,manual_price,manual_note,sheet_profit)
+                    VALUES(?,?,?,0,?,?,1,?,?,?,?)
                 """, (station, bill, data, brake, run_number(bill), 'OK' if record else 'ไม่พบข้อมูล',
-                      manual, note)).lastrowid
+                      manual, note, profit)).lastrowid
                 Store.audit(db, entry_id, 'sheet_add', None, dict(bill=bill, brake=brake, manual_price=manual))
                 added += 1
+            elif entry['sheet_profit'] != profit:
+                db.execute('UPDATE entries SET sheet_profit=? WHERE id=?', (profit, entry['id']))
+            if entry is None:
+                pass
             elif not entry['paid'] and (entry['brake'] != brake or entry['manual_price'] != manual):
                 entry_id = entry['id']
                 db.execute('UPDATE entries SET brake=?,manual_price=?,manual_note=? WHERE id=?',
