@@ -55,6 +55,10 @@ pub fn cell_to_json(cell: &Data) -> Value {
     }
 }
 
+/// One bound value holding one or more station names separated by newlines.
+pub const STATION_SQL: &str =
+    "instr(char(10)||?||char(10),char(10)||station||char(10))>0";
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EntryRow {
     pub id: i64,
@@ -780,7 +784,7 @@ impl Store {
         let mut where_parts: Vec<&str> = Vec::new();
         let mut args: Vec<String> = Vec::new();
         for (clause, val) in [
-            ("station=?", station),
+            (STATION_SQL, station),
             ("bill_date>=?", start),
             ("bill_date<=?", end),
             ("status=?", status),
@@ -997,7 +1001,7 @@ impl Store {
         let mut where_parts: Vec<&str> = Vec::new();
         let mut args: Vec<rusqlite::types::Value> = Vec::new();
         for (clause, val) in [
-            ("station=?", station),
+            (STATION_SQL, station),
             ("bill_date>=?", start),
             ("bill_date<=?", end),
             ("status=?", status),

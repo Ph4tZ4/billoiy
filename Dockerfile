@@ -16,4 +16,5 @@ RUN rm -rf app/src
 
 # One worker only: SQLite file + in-process request lock must not be shared across processes.
 # Long timeout: large Excel imports can take minutes.
-CMD gunicorn passenger_wsgi:application --bind 0.0.0.0:${PORT:-8000} --workers 1 --threads 8 --timeout 300 --access-logfile -
+# Long request line: several percent-encoded Thai station names in one filter exceed the 4094 default.
+CMD gunicorn passenger_wsgi:application --bind 0.0.0.0:${PORT:-8000} --workers 1 --threads 8 --timeout 300 --limit-request-line 8190 --access-logfile -

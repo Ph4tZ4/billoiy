@@ -12,6 +12,8 @@ from .purchase import PurchaseRates, normalize_bill, paper_time, plate_key
 
 MAP = [0, 2, 5, 6, 9, 10, 11, 12, 13]
 HEADERS = ['Quota No.', 'เลขที่บิลรับอ้อย', 'วันที่', 'เกรดอ้อย', 'น้ำหนักอ้อยสุทธิ', 'CCS', 'ทะเบียนรถบรรทุก', 'ราคาน้ำมันรวม', 'จำนวนน้ำมัน(ลิตร)']
+# One bound value holding one or more station names separated by newlines.
+STATION_SQL = "instr(char(10)||?||char(10),char(10)||station||char(10))>0"
 SEARCH_SQL = """(instr(LOWER(bill),LOWER(?))>0 OR instr(LOWER(COALESCE(json_extract(data,'$[6]'),'')),LOWER(?))>0 OR EXISTS(
     SELECT 1 FROM vehicles v JOIN customers c ON c.id=v.customer_id
     WHERE v.plate_key=plate_key(json_extract(entries.data,'$[6]'))
@@ -380,7 +382,7 @@ class Store:
                           'รอเวลาออกบิล', 'รอตรวจบิลซ้ำ'):
             raise ValueError('สถานะไม่ถูกต้อง')
         where, args = [], []
-        for clause, value in [('station=?',station), ('bill_date>=?',start), ('bill_date<=?',end), ('status=?',status), ("CAST(json_extract(data,'$[3]') AS TEXT)=?",grade)]:
+        for clause, value in [(STATION_SQL,station), ('bill_date>=?',start), ('bill_date<=?',end), ('status=?',status), ("CAST(json_extract(data,'$[3]') AS TEXT)=?",grade)]:
             if value:
                 where.append(clause); args.append(value)
         condition = ' WHERE '+ ' AND '.join(where) if where else ''
@@ -457,7 +459,7 @@ class Store:
         # Validate the shared filters and keep issue lists consistent with Dashboard totals.
         self.dashboard(station, start, end, status, grade)
         where, args = [], []
-        for clause, value in [('station=?',station), ('bill_date>=?',start), ('bill_date<=?',end), ('status=?',status), ("CAST(json_extract(data,'$[3]') AS TEXT)=?",grade)]:
+        for clause, value in [(STATION_SQL,station), ('bill_date>=?',start), ('bill_date<=?',end), ('status=?',status), ("CAST(json_extract(data,'$[3]') AS TEXT)=?",grade)]:
             if value:
                 where.append(clause); args.append(value)
         where.append(issues[issue])
@@ -491,7 +493,7 @@ class Store:
             raise ValueError('รายการตรวจสอบไม่ถูกต้อง')
         page = max(1, int(page or 1))
         where, args = [], []
-        for clause, value in [('station=?', station), ('bill_date>=?', start), ('bill_date<=?', end),
+        for clause, value in [(STATION_SQL, station), ('bill_date>=?', start), ('bill_date<=?', end),
                               ('state=?', state), ('grade=?', grade)]:
             if value:
                 where.append(clause); args.append(value)

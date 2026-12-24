@@ -1035,7 +1035,7 @@ impl Operations {
         let mut clauses: Vec<&str> = Vec::new();
         let mut args: Vec<String> = Vec::new();
         for (key, sql) in [
-            ("station", "station=?"),
+            ("station", crate::store::STATION_SQL),
             ("start", "bill_date>=?"),
             ("end", "bill_date<=?"),
             ("status", "status=?"),

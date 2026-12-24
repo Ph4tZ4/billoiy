@@ -34,6 +34,8 @@ class OfficeBillsTest(unittest.TestCase):
 
         self.assertEqual([r['bill'] for r in self.store.office_bills(state='waiting')['rows']], ['TEST042/3'])
         self.assertEqual(self.store.office_bills(station='สถานี 041')['totals']['count'], 2)
+        self.assertEqual(self.store.office_bills(station='สถานี 041\nสถานี 042')['totals']['count'], 3)
+        self.assertEqual(len(self.app.config['OPS'].filtered({'station': 'สถานี 041\nสถานี 042'})), 2)
         self.assertEqual(self.store.office_bills(start='2026-12-07', end='2026-12-07')['totals']['count'], 1)
         self.assertEqual(self.store.office_bills(search='041/2')['totals']['paid'], 1)
         self.assertEqual(self.store.office_bills(page=2)['rows'], [])

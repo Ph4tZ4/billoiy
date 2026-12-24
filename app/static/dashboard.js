@@ -28,10 +28,18 @@ const originalSelectStation = selectStation;
 selectStation = async s => { setView('entries'); return originalSelectStation(s); };
 
 const comboControls={};
+const chosen = select => [...select.options].filter(o => o.value && o.selected).map(o => o.value);
+// Several stations travel as one newline-separated value; the server splits them.
+const stationFilter = id => chosen($(id)).join('\n');
+function stationText(value) {
+  const names = value ? value.split('\n') : [];
+  return names.length > 1 ? `เลือก ${names.length} สถานี` : names[0] || 'ทุกสถานี';
+}
 function enhanceSelect(id, { searchable = !['dash-status', 'dash-grade', 'bulk-grade', 'trend-range', 'sort', 'office-state', 'office-grade', 'office-issue', 'office-trend-range'].includes(id) } = {}) {
   const select = $(id);
   if (comboControls[id]) return;
   select.hidden = true;
+  const multiple = select.multiple;
   const root = document.createElement('div'); root.className = 'custom-select';
   const input = document.createElement(searchable ? 'input' : 'button');
   input.setAttribute('role', 'combobox');
@@ -46,6 +54,7 @@ function enhanceSelect(id, { searchable = !['dash-status', 'dash-grade', 'bulk-g
   else arrow.setAttribute('aria-hidden', 'true');
   const menu = document.createElement('div'); menu.className = 'select-menu'; menu.id = id + '-options';
   menu.setAttribute('role', 'listbox'); menu.hidden = true;
+  if (multiple) { menu.classList.add('multiple'); menu.setAttribute('aria-multiselectable', 'true'); }
   input.setAttribute('aria-controls', menu.id);
   root.append(input, arrow); select.after(root);
   (select.closest('dialog') || document.body).appendChild(menu);
@@ -72,12 +81,22 @@ function enhanceSelect(id, { searchable = !['dash-status', 'dash-grade', 'bulk-g
     const q = searchable ? input.value.trim().toLowerCase() : '';
     const items = [...select.options].filter(o => !q || o.text.toLowerCase().includes(q));
     if (c.focusIdx >= items.length) c.focusIdx = items.length - 1;
+    const isOn = o => !multiple ? o.value === select.value : o.value ? o.selected : !chosen(select).length;
     menu.innerHTML = items.map((o, idx) =>
-      `<button type="button" role="option" aria-selected="${o.value === select.value}" data-value="${esc(o.value)}" class="${o.value === select.value ? 'selected' : ''}${idx === c.focusIdx ? ' focused' : ''}">${esc(o.text)}</button>`
+      `<button type="button" role="option" aria-selected="${isOn(o)}" data-value="${esc(o.value)}" class="${isOn(o) ? 'selected' : ''}${idx === c.focusIdx ? ' focused' : ''}">${esc(o.text)}</button>`
     ).join('') || '<span class="no-option">ไม่พบตัวเลือก</span>';
   };
 
   const commit = value => {
+    if (multiple) {
+      for (const o of select.options) {
+        if (!value) o.selected = false;
+        else if (o.value === value) o.selected = !o.selected;
+      }
+      render();
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      return;
+    }
     select.value = value;
     close();
     select.dispatchEvent(new Event('change', { bubbles: true }));
@@ -105,6 +124,8 @@ function enhanceSelect(id, { searchable = !['dash-status', 'dash-grade', 'bulk-g
 
   menu.addEventListener('pointerdown', e => { moved = false; startPoint = { x: e.clientX, y: e.clientY }; });
   menu.addEventListener('pointermove', e => { if (startPoint && Math.hypot(e.clientX - startPoint.x, e.clientY - startPoint.y) > 8) moved = true; });
+  // Keep focus in the search box so ticking several boxes does not drop keyboard users out of the menu.
+  if (multiple) menu.addEventListener('mousedown', e => { if (e.target.closest('[data-value]')) e.preventDefault(); });
   menu.onclick = e => { if (moved) return; const option = e.target.closest('[data-value]'); if (option) commit(option.dataset.value); };
 
   input.addEventListener('keydown', e => {
@@ -120,7 +141,7 @@ function enhanceSelect(id, { searchable = !['dash-status', 'dash-grade', 'bulk-g
       menu.querySelector?.('.focused')?.scrollIntoView({ block: 'nearest' });
     } else if (e.key === 'Enter' && !menu.hidden) {
       e.preventDefault();
-      const target = menu.querySelector?.('.focused') || menu.querySelector?.('[data-value]');
+      const target = menu.querySelector?.('.focused') || (!multiple && menu.querySelector?.('[data-value]'));
       if (target) commit(target.dataset.value); else close();
     }
   });
@@ -136,16 +157,17 @@ function enhanceSelect(id, { searchable = !['dash-status', 'dash-grade', 'bulk-g
 
 function syncCombo(id) {
   const c = comboControls[id];
-  if (!c) return;
-  const text = c.select.options[c.select.selectedIndex]?.text || '';
+  // An open checkbox menu keeps the user's search text while results reload.
+  if (!c || (c.select.multiple && !c.menu.hidden)) return;
+  const text = c.select.multiple ? stationText(stationFilter(id)) : c.select.options[c.select.selectedIndex]?.text || '';
   if (c.searchable) c.input.value = text;
   else c.input.textContent = text;
 }
 
 function options(id, values, label) {
-  const select = $(id), selected = select.value;
+  const select = $(id), selected = chosen(select);
   select.innerHTML = `<option value="">${label}</option>` + values.map(v => `<option value="${esc(v)}">${esc(id.endsWith('grade') ? gradeLabel(v) : v)}</option>`).join('');
-  if (values.includes(selected)) select.value = selected;
+  for (const o of select.options) if (selected.includes(o.value)) o.selected = true;
   syncCombo(id);
 }
 
@@ -270,7 +292,7 @@ function enhanceDate(id) {
 function dashParams() {
   const start = calendarControls['dash-start'].getIso(), end = calendarControls['dash-end'].getIso();
   if (start === null || end === null) throw Error('กรุณากรอกวันที่เป็นรูปแบบ วว/ดด/ปปปป');
-  return new URLSearchParams({ station: $('dash-station').value, start, end, status: $('dash-status').value, grade: $('dash-grade').value });
+  return new URLSearchParams({ station: stationFilter('dash-station'), start, end, status: $('dash-status').value, grade: $('dash-grade').value });
 }
 
 function dateLabel(value) {
@@ -384,7 +406,7 @@ async function loadDashboard() {
     options('dash-station', data.available_stations, 'ทุกสถานี');
     options('dash-grade', data.available_grades, 'ทุกเกรด');
     const t = data.totals;
-    $('dash-context').textContent = `สรุปจาก ${fmt(t.count, 0)} / ${fmt(data.bounds.total, 0)} บิล • ${filters.station || 'ทุกสถานี'} • ${filters.start ? dateLabel(filters.start) : 'ตั้งแต่เริ่มต้น'} ถึง ${filters.end ? dateLabel(filters.end) : 'ล่าสุด'} • ${filters.status || 'ทุกสถานะ'} • ${filters.grade ? 'เกรด ' + filters.grade : 'ทุกเกรด'}`;
+    $('dash-context').textContent = `สรุปจาก ${fmt(t.count, 0)} / ${fmt(data.bounds.total, 0)} บิล • ${stationText(filters.station)} • ${filters.start ? dateLabel(filters.start) : 'ตั้งแต่เริ่มต้น'} ถึง ${filters.end ? dateLabel(filters.end) : 'ล่าสุด'} • ${filters.status || 'ทุกสถานะ'} • ${filters.grade ? 'เกรด ' + filters.grade : 'ทุกเกรด'}`;
     $('dash-kpis').innerHTML = renderDashboardKpis(t);
     updateTrend(data.daily, filters);
     $('dash-ranking').innerHTML = bars(data.stations.slice(0, 10), 'station', 'weight', 'ตัน');
@@ -527,14 +549,14 @@ async function loadOffice() {
   try {
     const start = calendarControls['office-start'].getIso(), end = calendarControls['office-end'].getIso();
     if (start === null || end === null) throw Error('กรุณากรอกวันที่เป็นรูปแบบ วว/ดด/ปปปป');
-    const filters = { station: $('office-station').value, start, end, state: $('office-state').value,
+    const filters = { station: stationFilter('office-station'), start, end, state: $('office-state').value,
       grade: $('office-grade').value, issue: $('office-issue').value, search: $('office-search').value.trim() };
     const data = await api('/api/office-bills?' + new URLSearchParams({ ...filters, page: officePage }));
     if (version !== officeVersion) return;
     options('office-station', data.available_stations, 'ทุกสถานี');
     options('office-grade', data.available_grades, 'ทุกเกรด');
     const t = data.totals;
-    const active = [filters.station, filters.start && 'ตั้งแต่ ' + dateLabel(filters.start), filters.end && 'ถึง ' + dateLabel(filters.end),
+    const active = [filters.station && stationText(filters.station), filters.start && 'ตั้งแต่ ' + dateLabel(filters.start), filters.end && 'ถึง ' + dateLabel(filters.end),
       filters.state && OFFICE_STATES[filters.state], filters.grade && 'เกรด ' + filters.grade,
       filters.issue && $('office-issue').selectedOptions[0].text, filters.search && `ค้นหา "${filters.search}"`].filter(Boolean);
     $('office-context').textContent = `แสดง ${fmt(t.count, 0)} จาก ${fmt(data.bounds.total, 0)} บิล • ${active.join(' • ') || 'ไม่มีตัวกรอง'}` +

@@ -6,7 +6,7 @@ import math
 from contextlib import closing
 from datetime import datetime, date
 from pathlib import Path
-from .core import SEARCH_SQL, numeric, amount, profitability, round_money, search_args
+from .core import SEARCH_SQL, STATION_SQL, numeric, amount, profitability, round_money, search_args
 from .purchase import TARGET_TYPES, grade_code, local_timestamp, normalize_bill, normalize_text, plate_key
 
 class Operations:
@@ -359,7 +359,7 @@ class Operations:
     def filtered(self,filters):
         self.store.dashboard(**{k:filters.get(k,'') for k in ('station','start','end','status','grade')})
         clauses=[];args=[]
-        for key,sql in [('station','station=?'),('start','bill_date>=?'),('end','bill_date<=?'),('status','status=?'),('grade',"CAST(json_extract(data,'$[3]') AS TEXT)=?")]:
+        for key,sql in [('station',STATION_SQL),('start','bill_date>=?'),('end','bill_date<=?'),('status','status=?'),('grade',"CAST(json_extract(data,'$[3]') AS TEXT)=?")]:
             if filters.get(key):clauses.append(sql);args.append(filters[key])
         if filters.get('search'):
             clauses.append(SEARCH_SQL);args.extend(search_args(filters['search']))
