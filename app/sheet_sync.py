@@ -63,7 +63,8 @@ def _bills(values):
     rows = [_row(r, 14, 5) for r in values]
     for first in (1, 2):
         if len(rows) >= first and _header_matches(rows[first - 1]):
-            return parse_bills(iter(rows[first:]), first)
+            # The office appends corrected rows below the old ones, so the lowest row is the current one.
+            return parse_bills(iter(rows[first:]), first, last_wins=True)
     raise ValueError('หัวคอลัมน์ชีต DataBase ไม่ตรงกับไฟล์สำนักงาน')
 
 

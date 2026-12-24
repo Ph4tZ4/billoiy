@@ -64,6 +64,16 @@ class SheetSyncTest(unittest.TestCase):
         self.sync(['T041/1', 'T041/2'], [])
         self.assertEqual(list(self.entries()), ['T041/2'])
 
+    def test_lowest_duplicate_row_wins(self):
+        rows = [bill_row('T041/1'), bill_row('T041/2'), bill_row('T041/1')]
+        rows[2][10] = 11.03
+        result = sync_once(self.store, self.office, self.ops, self.lock, {'DataBase': [HEADER] + rows})
+        self.assertNotIn('warnings', result)
+        with self.store.connect() as db:
+            data = {r['bill']: r['data'] for r in db.execute('SELECT * FROM bills')}
+        self.assertEqual(set(data), {'T041/1', 'T041/2'})
+        self.assertIn('11.03', data['T041/1'])
+
     def test_profit_comes_from_sheet_column_r(self):
         self.sync(['T041/1', 'T041/2'], [scan_row('T041/1', profit=-123.45), scan_row('T041/2', profit=100)])
         self.assertAlmostEqual(self.store.dashboard()['totals']['profit'], -23.45)

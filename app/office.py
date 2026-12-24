@@ -65,7 +65,7 @@ def read_bills(path):
         book.close()
 
 
-def parse_bills(rows, first):
+def parse_bills(rows, first, last_wins=False):
     bills, duplicates = {}, 0
     for number, row in enumerate(rows, first + 1):
         bill = normalize_bill(row[2])
@@ -82,7 +82,9 @@ def parse_bills(rows, first):
         record = station, json.dumps(data, ensure_ascii=False, default=str)
         old = bills.get(bill)
         if old is not None:
-            if change_fields(old, record):
+            if last_wins:
+                bills[bill] = record
+            elif change_fields(old, record):
                 raise ValueError(f'เลขบิล {bill} ซ้ำและข้อมูลขัดกันที่แถว {number}')
             duplicates += 1
             continue
