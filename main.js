@@ -1,4 +1,4 @@
-// Barcode System v4.6 - Scan sidebar / Authorized trigger / lightweight station sheet / L:S formulas - ใช้แทนโค้ดเดิมทั้งไฟล์ (Google Apps Script / V8)
+// Barcode System v4.7 - Safe queue / Scan sidebar / Authorized trigger / lightweight station sheet / L:S formulas - ใช้แทนโค้ดเดิมทั้งไฟล์ (Google Apps Script / V8)
 // 1. สำรองโค้ดและชีตเดิมก่อน 2. วางไฟล์นี้แทน 3. Run setupDatabaseSyncTriggers ครั้งเดียว
 // 4. Run autoCheckMissingBills เพื่ออัปเดตข้อมูลเก่าทันที (หรือรอ Trigger ทุก 5 นาที)
 // ต้อง Run setupDatabaseSyncTriggers ใหม่ เพื่อใช้ installable barcodeOnEdit แทน simple onEdit
@@ -549,60 +549,95 @@ body{font:14px sans-serif;margin:12px;color:#202124}
 label{font-weight:bold}
 input{box-sizing:border-box;width:100%;margin:6px 0;padding:12px 8px;font-size:16px;border:3px solid #c5221f;background:#fce8e6}
 input:focus{outline:none;border-color:#188038;background:#fff}
+input:disabled{border-color:#c5221f;background:#dadce0}
 #hint{color:#c5221f;font-weight:bold}
 input:focus~#hint{visibility:hidden}
 #pending{margin:8px 0}
 ol{list-style:none;margin:0;padding:0}
 li{margin:4px 0;padding:8px;background:#f1f3f4;overflow-wrap:anywhere}
 li b{display:block}
+#stop{margin:8px 0;padding:12px;background:#c5221f;color:#fff;font-size:18px;font-weight:bold}
+#stop[hidden]{display:none}
+#stop p{margin:6px 0;font-size:13px;font-weight:normal;overflow-wrap:anywhere}
+#stop button{width:100%;padding:10px;font-size:16px}
 li.ok{background:#ccffcc}li.warn{background:#ffff99}li.error{background:#ffcccc}
 </style></head><body>
 <form id="form"><label for="scan">ช่องยิงบาร์โค้ด</label>
 <input id="scan" autocomplete="off" spellcheck="false" autofocus>
 <div id="hint">คลิกช่องนี้ก่อนยิง</div></form>
+<div id="stop" role="alert" hidden><span id="stop-count"></span><p id="stop-reason"></p>
+<p>บิลในรายการสีเทายังอยู่ครบ กดลองบันทึกต่อ ถ้าไม่ได้ ให้เปิดแถบใหม่จากเมนู ยิงบิล</p>
+<button id="retry" type="button">ลองบันทึกต่อ</button></div>
 <div id="pending" role="status">บันทึกครบแล้ว</div>
 <ol id="list" aria-live="polite"></ol>
 <script>
 ${parseBillNumber}
 var input = document.getElementById("scan"), list = document.getElementById("list");
-var queue = [], saving = false;
-function showPending() {
-    var count = queue.length + (saving ? 1 : 0);
-    document.getElementById("pending").textContent = count
-        ? "กำลังบันทึก เหลือ " + count + " บิล อย่าเพิ่งปิดแถบนี้" : "บันทึกครบแล้ว";
+var queue = [], saving = false, stopped = false, failures = 0;
+function show() {
+    // shortcut: แถบที่เปิดพร้อมกันหลายแท็บใช้ที่เก็บเดียวกัน, แยกตามแท็บเมื่อมีคนยิงหลายแท็บในเครื่องเดียว
+    try { localStorage.setItem("pendingBills", JSON.stringify(queue.map(function(job) { return job.bill; }))); }
+    catch (err) { /* เบราว์เซอร์ไม่ให้เก็บ: คิวในหน้านี้ยังทำงานได้ */ }
+    document.getElementById("pending").textContent = queue.length
+        ? "ยังไม่บันทึก " + queue.length + " บิล" + (stopped ? "" : " อย่าเพิ่งปิดแถบนี้") : "บันทึกครบแล้ว";
+    document.getElementById("stop").hidden = !stopped;
+    document.getElementById("stop-count").textContent = "หยุดยิง ยังไม่บันทึก " + queue.length + " ใบ";
+    input.disabled = stopped;
 }
-// shortcut: บันทึกทีละใบ, ส่งเป็นชุดเมื่อคิวค้างยาวจนรอไม่ไหว
-function saveNext() {
-    if (saving || !queue.length) return showPending();
-    var job = queue.shift();
-    saving = true;
-    showPending();
-    function done(kind, text) {
-        job.item.className = kind;
-        job.note.textContent = text;
-        saving = false;
-        saveNext();
-    }
-    google.script.run.withSuccessHandler(function(r) {
-        done(r.status === "${STATUS_OK}" ? "ok" : r.status === "${STATUS_MISSING}" ? "warn" : "error",
-            r.status + (r.sheet ? " · " + r.sheet : "") + (r.row ? " แถว " + r.row : ""));
-    }).withFailureHandler(function(err) {
-        done("error", "บันทึกไม่สำเร็จ ยิงใบนี้อีกครั้ง: " + err.message);
-    }).scanFromSidebar(job.bill);
-}
-document.getElementById("form").onsubmit = function(event) {
-    event.preventDefault();
-    var bill = parseBillNumber(input.value);
-    input.value = "";
-    if (!bill) return;
+function add(bill) {
     var item = document.createElement("li"), number = document.createElement("b"), note = document.createElement("span");
     number.textContent = bill;
     note.textContent = "รอบันทึก";
     item.append(number, note);
     list.prepend(item);
     queue.push({ bill: bill, item: item, note: note });
+}
+function saveNext() {
+    show();
+    if (saving || stopped || !queue.length) return;
+    saving = true;
+    send();
+}
+// shortcut: บันทึกทีละใบ, ส่งเป็นชุดเมื่อคิวค้างยาวจนรอไม่ไหว
+function send() {
+    var job = queue[0];
+    google.script.run.withSuccessHandler(function(r) {
+        job.item.className = r.status === "${STATUS_OK}" ? "ok" : r.status === "${STATUS_MISSING}" ? "warn" : "error";
+        job.note.textContent = r.status + (r.sheet ? " · " + r.sheet : "") + (r.row ? " แถว " + r.row : "");
+        queue.shift();
+        failures = 0;
+        saving = false;
+        saveNext();
+    }).withFailureHandler(function(err) {
+        if (++failures <= 3) {
+            job.note.textContent = "บันทึกไม่สำเร็จ กำลังลองใหม่ครั้งที่ " + failures;
+            setTimeout(send, 3000);
+            return;
+        }
+        job.note.textContent = "ยังไม่บันทึก";
+        document.getElementById("stop-reason").textContent = "สาเหตุ: " + err.message;
+        saving = false;
+        stopped = true;
+        show();
+    }).scanFromSidebar(job.bill);
+}
+document.getElementById("retry").onclick = function() {
+    stopped = false;
+    failures = 0;
+    saveNext();
+    input.focus();
+};
+document.getElementById("form").onsubmit = function(event) {
+    event.preventDefault();
+    var bill = parseBillNumber(input.value);
+    input.value = "";
+    if (!bill || stopped) return;
+    add(bill);
     saveNext();
 };
+try { JSON.parse(localStorage.getItem("pendingBills") || "[]").forEach(add); }
+catch (err) { /* ไม่มีคิวเก่าให้กู้ */ }
+saveNext();
 window.onfocus = function() { input.focus(); };
 input.focus();
 </script></body></html>`;

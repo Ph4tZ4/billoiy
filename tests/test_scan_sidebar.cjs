@@ -44,23 +44,56 @@ r=save('CR6970MPL999/1',{record:null,station:null});
 assert.equal(r.result.status,'ไม่พบรหัสสถานี 999');
 assert.deepEqual(r.writes,[]);
 
-// หน้าแถบ: ยิงรัวได้ ส่งทีละใบตามลำดับ และใบที่ล้มเหลวไม่หยุดคิว
-const html=load().scanSidebarHtml();
-const element=()=>({value:'',textContent:'',children:[],focus(){},append(...x){this.children.push(...x)},prepend(x){this.children.unshift(x)}});
-const nodes={scan:element(),list:element(),pending:element(),form:element()},calls=[];
-const runner=(ok,fail)=>({withSuccessHandler:f=>runner(f,fail),withFailureHandler:f=>runner(ok,f),scanFromSidebar:bill=>calls.push({bill,ok,fail})});
-const page=vm.createContext({window:{},document:{getElementById:id=>nodes[id],createElement:element},google:{script:{run:runner()}}});
-vm.runInContext(html.match(/<script>([\s\S]*)<\/script>/)[1],page);
-const shoot=text=>{nodes.scan.value=text;nodes.form.onsubmit({preventDefault(){}})};
-shoot(LINK);shoot('');shoot('A000/2');shoot('A000/3');
-assert.equal(nodes.scan.value,'');
-assert.equal(nodes.list.children.at(-1).children[0].textContent,BILL);
-assert.deepEqual(calls.map(x=>x.bill),[BILL]);
-assert.match(nodes.pending.textContent,/เหลือ 3 บิล/);
-calls[0].ok({status:'OK',sheet:'รวมโรงงาน',row:10});
-calls[1].fail(Error('timeout'));
-calls[2].ok({status:'ไม่พบข้อมูล'});
-assert.deepEqual(calls.map(x=>x.bill),[BILL,'A000/2','A000/3']);
-assert.deepEqual(nodes.list.children.map(x=>x.className),['warn','error','ok']);
-assert.equal(nodes.pending.textContent,'บันทึกครบแล้ว');
-console.log('Scan sidebar: right sheet, no duplicates, ordered queue, failures stay visible');
+// หน้าแถบ: คิวเรียงลำดับ ลองใหม่เอง หยุดเมื่อบันทึกไม่ได้ และกู้คิวเมื่อเปิดใหม่
+const script=load().scanSidebarHtml().match(/<script>([\s\S]*)<\/script>/)[1];
+const element=()=>({value:'',textContent:'',hidden:false,children:[],focus(){},append(...x){this.children.push(...x)},prepend(x){this.children.unshift(x)}});
+function open(localStorage){
+ const nodes={},calls=[],timers=[];
+ const node=id=>nodes[id]??=element();
+ const runner=(ok,fail)=>({withSuccessHandler:f=>runner(f,fail),withFailureHandler:f=>runner(ok,f),scanFromSidebar:bill=>calls.push({bill,ok,fail})});
+ vm.runInContext(script,vm.createContext({window:{},localStorage,setTimeout:f=>timers.push(f),document:{getElementById:node,createElement:element},google:{script:{run:runner()}}}));
+ return {node,calls,
+  shoot:text=>{node('scan').value=text;node('form').onsubmit({preventDefault(){}})},
+  fail:()=>{calls.at(-1).fail(Error('ต้องมีการตรวจสอบสิทธิ์'));timers.shift()?.()},
+  ok:()=>calls.at(-1).ok({status:'OK',sheet:'รวมโรงงาน',row:10})};
+}
+const saved={};
+const storage={getItem:k=>saved[k]??null,setItem:(k,v)=>{saved[k]=v}};
+const kept=()=>JSON.parse(saved.pendingBills);
+
+let page=open(storage);
+page.shoot(LINK);page.shoot('');page.shoot('A000/2');page.shoot('A000/3');
+assert.deepEqual(page.calls.map(x=>x.bill),[BILL]);
+assert.deepEqual(kept(),[BILL,'A000/2','A000/3']);
+page.fail();
+assert.deepEqual(page.calls.map(x=>x.bill),[BILL,BILL]);
+assert.equal(page.node('stop').hidden,true);
+page.ok();
+assert.deepEqual(kept(),['A000/2','A000/3']);
+
+for(let i=0;i<4;i++)page.fail();
+assert.equal(page.calls.length,6);
+assert.equal(page.node('stop').hidden,false);
+assert.equal(page.node('scan').disabled,true);
+assert.match(page.node('stop-count').textContent,/ยังไม่บันทึก 2 ใบ/);
+assert.match(page.node('stop-reason').textContent,/สิทธิ์/);
+assert.match(page.node('pending').textContent,/ยังไม่บันทึก 2/);
+page.shoot('A000/4');
+assert.deepEqual(kept(),['A000/2','A000/3']);
+
+page.node('retry').onclick();
+assert.equal(page.node('scan').disabled,false);
+assert.equal(page.calls.at(-1).bill,'A000/2');
+
+page=open(storage);
+assert.deepEqual(page.node('list').children.map(x=>x.children[0].textContent),['A000/3','A000/2']);
+page.ok();page.ok();
+assert.deepEqual(page.calls.map(x=>x.bill),['A000/2','A000/3']);
+assert.deepEqual(kept(),[]);
+assert.equal(page.node('pending').textContent,'บันทึกครบแล้ว');
+
+const blocked=()=>{throw Error('blocked')};
+page=open({getItem:blocked,setItem:blocked});
+page.shoot(BILL);page.ok();
+assert.equal(page.node('pending').textContent,'บันทึกครบแล้ว');
+console.log('Scan sidebar: right sheet, no duplicates, failed bills stay queued, scanning stops, queue survives reopening');
