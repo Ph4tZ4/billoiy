@@ -1,7 +1,9 @@
-// Barcode System v4 - ใช้แทนโค้ดเดิมทั้งไฟล์ (Google Apps Script / V8)
+// Barcode System v4.5 - Authorized trigger / lightweight station sheet / L:S formulas - ใช้แทนโค้ดเดิมทั้งไฟล์ (Google Apps Script / V8)
 // 1. สำรองโค้ดและชีตเดิมก่อน 2. วางไฟล์นี้แทน 3. Run setupDatabaseSyncTriggers ครั้งเดียว
 // 4. Run autoCheckMissingBills เพื่ออัปเดตข้อมูลเก่าทันที (หรือรอ Trigger ทุก 5 นาที)
-// ห้ามสร้าง installable onEdit เพิ่ม: onEdit ด้านล่างเป็น simple trigger อยู่แล้ว
+// ต้อง Run setupDatabaseSyncTriggers ใหม่ เพื่อใช้ installable barcodeOnEdit แทน simple onEdit
+// ให้เจ้าของไฟล์หรือบัญชีที่มีสิทธิ์สร้างชีตเป็นผู้ติดตั้ง เพียงบัญชีเดียว
+// อัปเกรดจาก v4.2 ไม่ต้องตั้ง Trigger ใหม่; ชีตเก่าเลือกชีตแล้ว Run repairActiveStationFormulas
 
 var DATA_START_ROW = 3;
 var HEADER_ROWS = 2;
@@ -10,6 +12,9 @@ var INDEX_SHEET_NAME = "BillIndex";
 var INDEX_CHUNK_SIZE = 1000;
 var DB_SHEET = "DataBase";
 var FACTORY_SHEET = "รวมโรงงาน";
+var FORMULA_COLS = 8; // L:S
+var STATION_ROWS = 1000; // ขนาดชีตสถานีใหม่ และจำนวนแถวที่เติมต่อครั้งเมื่อเต็ม (ทั้งไฟล์จำกัด 20 ล้านเซลล์ นับช่องว่างด้วย)
+var FORMULA_TEMPLATE_SHEET = "รวมโรงงาน"; // เปลี่ยนได้หากชีตต้นแบบสูตรอยู่ชีตอื่น
 var COL_MONEY = 12, COL_BARCODE = 20, COL_STATUS = 21, COL_SORT = 22;
 var CACHE_MANIFEST = "barcode_v4_index";
 var CACHE_TTL = 21600;
@@ -26,18 +31,21 @@ function setupDatabaseSyncTriggers() {
         throw new Error("ต้องเรียกจากไฟล์ Google Sheets ที่มี DataBase คอลัมน์ A:N");
     }
     PropertiesService.getScriptProperties().setProperty("barcode_v4_spreadsheet", ss.getId());
-    var handlers = ["onDatabaseEdit", "autoCheckMissingBills", "rebuildBillIndex", "onEdit"];
+    var handlers = ["onDatabaseEdit", "autoCheckMissingBills", "rebuildBillIndex", "onEdit", "barcodeOnEdit"];
     ScriptApp.getProjectTriggers().forEach(function(t) {
         if (handlers.indexOf(t.getHandlerFunction()) !== -1 &&
             (t.getTriggerSource() === ScriptApp.TriggerSource.CLOCK || t.getTriggerSourceId() === ss.getId())) {
             ScriptApp.deleteTrigger(t);
         }
     });
+    ScriptApp.newTrigger("barcodeOnEdit").forSpreadsheet(ss).onEdit().create();
     ScriptApp.newTrigger("onDatabaseEdit").forSpreadsheet(ss).onEdit().create();
     ScriptApp.newTrigger("autoCheckMissingBills").timeBased().everyMinutes(5).create();
     ScriptApp.newTrigger("rebuildBillIndex").timeBased().everyMinutes(10).create();
-    rebuildBillIndex();
-    console.log("[SETUP] OK: edit + sync 5 min + index 10 min");
+    console.log("[SETUP] OK: authorized barcode edit + DB edit + sync 5 min + index 10 min");
+    try { rebuildBillIndex(); } catch (err) {
+        console.warn("[SETUP] Trigger พร้อมแล้ว แต่สร้าง Index ไม่สำเร็จ: " + err.message);
+    }
 }
 
 function getSyncSpreadsheet() {
@@ -65,6 +73,8 @@ function rebuildBillIndex() {
     var index = ss.getSheetByName(INDEX_SHEET_NAME) || ss.insertSheet(INDEX_SHEET_NAME);
     var requiredRows = indexData.length + 1;
     var oldLastRow = index.getLastRow();
+    // ใช้แค่ A:B; คอลัมน์ว่างที่เหลือกินโควตา 20 ล้านเซลล์ของไฟล์
+    if (index.getMaxColumns() > 2) index.deleteColumns(3, index.getMaxColumns() - 2);
     if (index.getMaxRows() < requiredRows) {
         index.insertRowsAfter(index.getMaxRows(), requiredRows - index.getMaxRows());
     }
@@ -175,8 +185,8 @@ function findRecordInBigData(db, bill, colIndex) {
     return parseBillNumber(record[2]) === bill ? record : null;
 }
 
-// ================= Barcode และ Sort (simple trigger เดิม) =================
-function onEdit(e) {
+// ================= Barcode และ Sort (installable trigger) =================
+function barcodeOnEdit(e) {
     if (!e || !e.range) return;
     var range = e.range, sheet = range.getSheet(), name = sheet.getName();
     if (name === DB_SHEET || name === INDEX_SHEET_NAME) return;
@@ -216,7 +226,7 @@ function processBarcode(ss, sheet, range, row, raw, metrics) {
     var statusCell = sheet.getRange(row, COL_STATUS);
     if (!raw) {
         range.setBackground(null);
-        statusCell.clearContent().setBackground(null);
+        statusCell.clearContent().clearNote().setBackground(null);
         clearOwnedData(sheet, row);
         return "clear";
     }
@@ -252,27 +262,25 @@ function processBarcode(ss, sheet, range, row, raw, metrics) {
     // พฤติกรรมเดิม: อยู่ผิดชีตให้พาไปช่องยิงของสถานีที่ถูกต้อง (ไม่บันทึกให้อัตโนมัติ)
     if (sheet.getName() !== target) {
         var targetSheet = ss.getSheetByName(target);
+        var newlyCreated = !targetSheet;
         if (!targetSheet) {
             try {
-                targetSheet = sheet.copyTo(ss);
-                targetSheet.setName(target);
-                var last = targetSheet.getLastRow();
-                if (last >= DATA_START_ROW) {
-                    targetSheet.getRange(DATA_START_ROW, 1, last - HEADER_ROWS, targetSheet.getLastColumn())
-                        .clearContent().setBackground(null);
-                }
+                targetSheet = createStationSheet(ss, sheet, target);
             } catch (err) {
-                clearOwnedData(sheet, row);
-                setError(range, statusCell, "สร้างชีทไม่ได้");
-                console.error("[STATION CREATE] " + err.message);
+                var detail = "สถานี: " + target + "\n" + (err.message || String(err));
+                console.error("[STATION CREATE] " + detail);
+                // คงข้อมูลเดิมไว้หากสร้างสถานีไม่สำเร็จ และแสดง error จริงโดยไม่ต้องชี้ Note
+                setError(range, statusCell, "สร้างชีทไม่ได้: " + (err.message || String(err)));
+                statusCell.setNote(detail);
+                range.activate();
                 return "station-create-error";
             }
         }
         clearOwnedData(sheet, row);
         range.clearContent().setBackground(null);
-        statusCell.clearContent().setBackground(null);
+        statusCell.clearContent().clearNote().setBackground(null);
         targetSheet.activate();
-        var next = Math.max(DATA_START_ROW, getLastRowInColumn(targetSheet, 1) + 1);
+        var next = newlyCreated ? DATA_START_ROW : Math.max(DATA_START_ROW, getLastRowInColumn(targetSheet, 1) + 1);
         activateBarcode(targetSheet, next);
         return "redirect";
     }
@@ -292,9 +300,157 @@ function processBarcode(ss, sheet, range, row, raw, metrics) {
     sheet.getRange(row, 1, 1, 9).setValues([mapRecord(record)]);
     sheet.getRange(row, COL_MONEY).setFormula(moneyFormula(row));
     sheet.getRange(row, COL_BARCODE, 1, 2).setValues([[bill, STATUS_OK]]).setBackground(COLOR_OK);
+    // ล้าง Note เก่าเมื่อมีการบันทึกสำเร็จ
+    statusCell.clearNote();
     // Enter จากเครื่องยิงพาลงแถวถัดไปแล้ว ย้ายซ้ำจะรบกวนบิลที่กำลังยิง ยกเว้นแถวสุดท้ายที่ไม่มีแถวให้ลง
     if (row === sheet.getMaxRows()) activateBarcode(sheet, row + 1);
     return "ok";
+}
+
+// สร้างชีตเปล่าก่อน ไม่คัดลอก grid หรือประวัติบิลทั้งชีต
+function createStationSheet(ss, source, name) {
+    var created = null, stage = "ตรวจสอบชื่อชีต";
+    try {
+        if (!validTargetSheetName(name) || name.length > 100) {
+            throw new Error("ชื่อชีตไม่ถูกต้องหรือยาวเกิน 100 ตัวอักษร");
+        }
+        // ป้องกันการสร้างซ้ำหากชีตมีอยู่แล้ว
+        var existing = ss.getSheetByName(name);
+        if (existing) return existing;
+        stage = "สร้างชีตเปล่า";
+        created = ss.insertSheet(name);
+        stage = "เตรียมคอลัมน์และหัวตาราง";
+        var cols = Math.min(source.getMaxColumns(), Math.max(COL_SORT, source.getLastColumn()));
+        var requiredCols = Math.max(COL_SORT, cols);
+        if (created.getMaxColumns() < requiredCols) {
+            created.insertColumnsAfter(created.getMaxColumns(), requiredCols - created.getMaxColumns());
+        }
+        source.getRange(1, 1, HEADER_ROWS, cols)
+            .copyTo(created.getRange(1, 1, HEADER_ROWS, cols));
+        // ไม่คัดลอกคำสั่ง sort ที่อาจค้างอยู่ใน V1
+        var sortCell = created.getRange(1, COL_SORT);
+        if ([">", "<"].indexOf(String(sortCell.getValue()).trim()) !== -1) sortCell.clearContent();
+        stage = "คัดลอกสูตร L:S";
+        var formulaGrid = stationFormulaGrid(ss, source);
+        var copied = copyNewStationFormulas(created, formulaGrid);
+        if (!copied) console.warn("[STATION FORMULAS] ไม่พบสูตร L:S ในชีตต้นทางหรือต้นแบบ");
+        stage = "จัดรูปแบบตาราง";
+        // งานตกแต่งไม่ควรทำให้ระบบสร้างชีตล้มเหลว; ไม่มีการคัดลอกค่าบิลจากแถว 3 เป็นต้นไป
+        try {
+            source.getRange(DATA_START_ROW, 1, 1, cols)
+                .copyFormatToRange(created, 1, cols, DATA_START_ROW, created.getMaxRows());
+            created.getRange(DATA_START_ROW, COL_BARCODE, created.getMaxRows() - HEADER_ROWS, 2)
+                .setBackground(null);
+        } catch (formatErr) { console.warn("[STATION FORMAT] " + formatErr.message); }
+        try {
+            // รักษาความกว้างคอลัมน์และความสูงหัวตาราง โดยรวมคอลัมน์ที่กว้างเท่ากัน
+            var start = 1, width = source.getColumnWidth(1);
+            for (var col = 2; col <= cols; col++) {
+                var nextWidth = source.getColumnWidth(col);
+                if (nextWidth !== width) {
+                    created.setColumnWidths(start, col - start, width);
+                    start = col;
+                    width = nextWidth;
+                }
+            }
+            created.setColumnWidths(start, cols - start + 1, width);
+            for (var row = 1; row <= HEADER_ROWS; row++) {
+                created.setRowHeight(row, source.getRowHeight(row));
+            }
+            created.setFrozenRows(Math.min(source.getFrozenRows(), HEADER_ROWS));
+            created.setFrozenColumns(Math.min(source.getFrozenColumns(), cols));
+        } catch (layoutErr) { console.warn("[STATION LAYOUT] " + layoutErr.message); }
+        return created;
+    } catch (err) {
+        var message = stage + ": " + (err.message || String(err));
+        if (created) {
+            try { ss.deleteSheet(created); }
+            catch (cleanupErr) { message += " | ลบชีตใหม่ไม่ได้: " + cleanupErr.message; }
+        }
+        throw new Error(message);
+    }
+}
+
+// อ่านเฉพาะสูตร A1 (ไม่ใช่ผลคำนวณ) แถว 3 เป็นต้นไป; พิกัดปลายทางตรงกับต้นทาง
+function readStationFormulaGrid(sheet, maxCount) {
+    if (!sheet || sheet.getMaxColumns() < COL_MONEY + FORMULA_COLS - 1) return [];
+    var count = Math.min(sheet.getLastRow() - HEADER_ROWS, maxCount);
+    if (count <= 0) return [];
+    var grid = sheet.getRange(DATA_START_ROW, COL_MONEY, count, FORMULA_COLS).getFormulas();
+    while (grid.length && !grid[grid.length - 1].some(Boolean)) grid.pop();
+    return grid;
+}
+
+// ใช้สูตรของชีตที่ยิงก่อน; ถ้าคอลัมน์ใดไม่มีสูตรเลย ให้ใช้สูตรจากชีตต้นแบบ
+// ไม่เติมสูตรลงช่องว่างรายเซลล์จากต่างชีต เพราะช่องว่างอาจตั้งใจเว้นหรือเป็นผลของ ARRAYFORMULA
+function stationFormulaGrid(ss, source) {
+    var own = readStationFormulaGrid(source, STATION_ROWS - HEADER_ROWS);
+    var missing = Array.from({ length: FORMULA_COLS }, function(_, col) {
+        return !own.some(function(row) { return !!row[col]; });
+    });
+    var template = ss.getSheetByName(FORMULA_TEMPLATE_SHEET);
+    if (!missing.some(Boolean) || !template || template.getSheetId() === source.getSheetId()) return own;
+    var fallback = readStationFormulaGrid(template, STATION_ROWS - HEADER_ROWS);
+    var grid = [];
+    for (var i = 0; i < Math.max(own.length, fallback.length); i++) {
+        grid.push(missing.map(function(useFallback, col) {
+            var row = (useFallback ? fallback : own)[i];
+            return row ? row[col] : "";
+        }));
+    }
+    while (grid.length && !grid[grid.length - 1].some(Boolean)) grid.pop();
+    return grid;
+}
+
+function ensureFormulaRows(sheet, count) {
+    var required = HEADER_ROWS + count;
+    var current = sheet.getMaxRows();
+    if (required > current) sheet.insertRowsAfter(current, required - current);
+}
+
+function copyNewStationFormulas(sheet, grid) {
+    if (!grid.length) return 0;
+    ensureFormulaRows(sheet, grid.length);
+    // ปลายทางใหม่ยังไม่มีข้อมูล: เขียนสูตรทั้งหมดด้วยคำสั่งเดียว ไม่คัดลอกค่าคงที่
+    sheet.getRange(DATA_START_ROW, COL_MONEY, grid.length, FORMULA_COLS).setFormulas(grid);
+    return grid.reduce(function(n, row) { return n + row.filter(Boolean).length; }, 0);
+}
+
+// กู้สูตรเฉพาะชีตที่เปิดอยู่: ไม่เขียนทับสูตรหรือค่าที่มีอยู่แล้ว
+function repairActiveStationFormulas() {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    if (!ss) throw new Error("ต้องเปิด Google Sheets ก่อน");
+    var sheet = ss.getActiveSheet(), template = ss.getSheetByName(FORMULA_TEMPLATE_SHEET);
+    if (!template) throw new Error("ไม่พบชีตต้นแบบ: " + FORMULA_TEMPLATE_SHEET);
+    if (!validTargetSheetName(sheet.getName()) || sheet.getSheetId() === template.getSheetId()) {
+        throw new Error("กรุณาเลือกชีตสถานีที่ต้องการกู้สูตร ไม่ใช่ DataBase, BillIndex หรือชีตต้นแบบ");
+    }
+    var lock = LockService.getDocumentLock();
+    lock.waitLock(15000);
+    try {
+        // เติมเท่าที่ชีตมีแถวอยู่ ไม่ขยายชีตตามต้นแบบ
+        var grid = readStationFormulaGrid(template, sheet.getMaxRows() - HEADER_ROWS);
+        if (!grid.length) throw new Error("ไม่พบสูตร L:S ตั้งแต่แถว 3 ในชีตต้นแบบ: " + FORMULA_TEMPLATE_SHEET);
+        if (sheet.getMaxColumns() < COL_MONEY + FORMULA_COLS - 1) throw new Error("ชีตปลายทางมีคอลัมน์ไม่ถึง S");
+        var range = sheet.getRange(DATA_START_ROW, COL_MONEY, grid.length, FORMULA_COLS);
+        var old = range.getFormulas(), values = range.getValues(), count = 0;
+        // เติมเป็นช่วงต่อเนื่องทีละคอลัมน์ โดยข้ามทั้งสูตรเดิมและค่าที่กรอกเอง
+        for (var col = 0; col < FORMULA_COLS; col++) {
+            for (var i = 0; i < grid.length;) {
+                if (!grid[i][col] || old[i][col] || values[i][col] !== "") { i++; continue; }
+                var start = i, formulas = [];
+                while (i < grid.length && grid[i][col] && !old[i][col] && values[i][col] === "") {
+                    formulas.push([grid[i][col]]); i++;
+                }
+                sheet.getRange(DATA_START_ROW + start, COL_MONEY + col, formulas.length, 1).setFormulas(formulas);
+                count += formulas.length;
+            }
+        }
+        SpreadsheetApp.flush();
+        ss.toast("กู้สูตร L:S จำนวน " + count + " เซลล์", "เรียบร้อย", 5);
+        console.log("[FORMULA REPAIR] " + sheet.getName() + ": " + count + " cells");
+        return count;
+    } finally { lock.releaseLock(); }
 }
 
 function sortBills(sheet, range, val, ss) {
@@ -321,9 +477,11 @@ function sortBills(sheet, range, val, ss) {
 function activateBarcode(sheet, row) {
     var max = sheet.getMaxRows();
     if (row > max) {
-        // แถวใหม่ต้องมีสูตร M:S ด้วย ไม่อย่างนั้นยอดสุทธิจะขาดบิลเหล่านี้
-        sheet.insertRowsAfter(max, 1000);
-        sheet.getRange(max, 13, 1, 7).copyTo(sheet.getRange(max + 1, 13, 1000, 7));
+        // ชีตเต็ม: เติมแถวพร้อมสูตร L:S จากแถวสุดท้าย (R1C1 เลื่อนเลขแถวให้เอง)
+        var formulas = sheet.getRange(max, COL_MONEY, 1, FORMULA_COLS).getFormulasR1C1()[0];
+        sheet.insertRowsAfter(max, STATION_ROWS);
+        sheet.getRange(max + 1, COL_MONEY, STATION_ROWS, FORMULA_COLS).setFormulasR1C1(Array(STATION_ROWS).fill(formulas));
+        sheet.getRange(max + 1, COL_BARCODE, STATION_ROWS, 2).setBackground(null);
     }
     sheet.getRange(row, COL_BARCODE).activate();
 }
@@ -578,7 +736,8 @@ function mapRecord(record) {
 }
 
 function moneyFormula(row) {
-    return "=E" + row + "*J" + row + "-H" + row + "+K" + row;
+    // ไม่หักค่าน้ำมัน (H) ที่นี่ เพราะคอลัมน์ M หักให้แล้ว
+    return "=E" + row + "*J" + row + "+K" + row;
 }
 
 function findStationNameInBigData(db, code, colBill, colStation) {

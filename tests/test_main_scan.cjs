@@ -6,9 +6,9 @@ function scan(raw,{row=5,maxRows=100,duplicate=false,record=RECORD}={}){
  const cell=name=>{
   const c={
    setValue:v=>(log.push(['set',name,v]),c),setValues:v=>(log.push(['set',name,...v.flat()]),c),
-   setFormula:()=>c,setBackground:()=>c,clearContent:()=>c,
+   setFormula:()=>c,setBackground:()=>c,clearContent:()=>c,clearNote:()=>c,
+   getFormulasR1C1:()=>[['F']],setFormulasR1C1:f=>(log.push(['formulas',name,f.length,f[0][0]]),c),
    activate:()=>(log.push(['activate',name]),c),
-   copyTo:to=>log.push(['copy',name,to.name]),name
   };
   return c;
  };
@@ -36,7 +36,7 @@ assert(!r.has('flush'));
 
 r=scan(LINK,{row:100});
 assert.equal(r.result,'ok');
-assert.deepEqual(r.log.slice(-3),[['insert',100,1000],['copy','100,13,1,7','101,13,1000,7'],['activate','101,20']]);
+assert.deepEqual(r.log.slice(-3),[['insert',100,1000],['formulas','101,12,1000,8',1000,'F'],['activate','101,20']]);
 
 r=scan(LINK,{duplicate:true});
 assert.equal(r.result,'duplicate');
