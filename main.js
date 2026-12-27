@@ -1,8 +1,9 @@
-// Barcode System v4.5 - Authorized trigger / lightweight station sheet / L:S formulas - ใช้แทนโค้ดเดิมทั้งไฟล์ (Google Apps Script / V8)
+// Barcode System v4.6 - Scan sidebar / Authorized trigger / lightweight station sheet / L:S formulas - ใช้แทนโค้ดเดิมทั้งไฟล์ (Google Apps Script / V8)
 // 1. สำรองโค้ดและชีตเดิมก่อน 2. วางไฟล์นี้แทน 3. Run setupDatabaseSyncTriggers ครั้งเดียว
 // 4. Run autoCheckMissingBills เพื่ออัปเดตข้อมูลเก่าทันที (หรือรอ Trigger ทุก 5 นาที)
 // ต้อง Run setupDatabaseSyncTriggers ใหม่ เพื่อใช้ installable barcodeOnEdit แทน simple onEdit
 // ให้เจ้าของไฟล์หรือบัญชีที่มีสิทธิ์สร้างชีตเป็นผู้ติดตั้ง เพียงบัญชีเดียว
+// อัปเกรดเป็น v4.6: บัญชีที่ติดตั้ง Trigger ต้อง Run openScanSidebar จากหน้านี้หนึ่งครั้งเพื่ออนุญาตสิทธิ์แถบด้านข้าง
 // อัปเกรดจาก v4.2 ไม่ต้องตั้ง Trigger ใหม่; ชีตเก่าเลือกชีตแล้ว Run repairActiveStationFormulas
 
 var DATA_START_ROW = 3;
@@ -474,7 +475,7 @@ function sortBills(sheet, range, val, ss) {
     ss.toast("จัดเรียงเสร็จสิ้น (" + count + " รายการ)", "เรียบร้อย", 3);
 }
 
-function activateBarcode(sheet, row) {
+function ensureStationRow(sheet, row) {
     var max = sheet.getMaxRows();
     if (row > max) {
         // ชีตเต็ม: เติมแถวพร้อมสูตร L:S จากแถวสุดท้าย (R1C1 เลื่อนเลขแถวให้เอง)
@@ -483,12 +484,128 @@ function activateBarcode(sheet, row) {
         sheet.getRange(max + 1, COL_MONEY, STATION_ROWS, FORMULA_COLS).setFormulasR1C1(Array(STATION_ROWS).fill(formulas));
         sheet.getRange(max + 1, COL_BARCODE, STATION_ROWS, 2).setBackground(null);
     }
+}
+
+function activateBarcode(sheet, row) {
+    ensureStationRow(sheet, row);
     sheet.getRange(row, COL_BARCODE).activate();
 }
 
 function clearOwnedData(sheet, row) {
     sheet.getRange(row, 1, 1, 9).clearContent();
     sheet.getRange(row, COL_MONEY).clearContent();
+}
+
+// ================= แถบยิงบิลด้านข้าง =================
+function onOpen() {
+    SpreadsheetApp.getUi().createMenu("ยิงบิล").addItem("เปิดแถบยิงบิล", "openScanSidebar").addToUi();
+}
+
+function openScanSidebar() {
+    SpreadsheetApp.getUi().showSidebar(HtmlService.createHtmlOutput(scanSidebarHtml()).setTitle("ยิงบิล"));
+}
+
+// บันทึกบิลลงชีตสถานีที่ถูกต้อง; ยิงซ้ำหลังเน็ตหลุดได้ปลอดภัย เพราะเช็คซ้ำก่อนเขียนเสมอ
+function scanFromSidebar(raw) {
+    var started = Date.now(), metrics = {};
+    var bill = parseBillNumber(raw), code = getStationCode(bill);
+    if (code === null) return { status: "รูปแบบผิด" };
+    var lock = LockService.getDocumentLock();
+    lock.waitLock(30000);
+    try {
+        var ss = SpreadsheetApp.getActiveSpreadsheet();
+        var db = ss.getSheetByName(DB_SHEET);
+        if (!db) throw new Error("ไม่พบ DataBase");
+        var record = findRecordByIndex(ss, db, bill, metrics);
+        var target = getTargetSheetName(bill, record);
+        if (!target && code !== "000") target = findStationNameInBigData(db, code, 3, 5);
+        if (!validTargetSheetName(target)) return { status: "ไม่พบรหัสสถานี " + code };
+        var sheet = ss.getSheetByName(target) ||
+            createStationSheet(ss, ss.getSheetByName(FORMULA_TEMPLATE_SHEET), target);
+        // บิลที่รอข้อมูลจาก DataBase มีเลขแค่ในคอลัมน์ T จึงต้องเช็คทั้ง B และ T
+        if (checkDuplicateOptimized(sheet, bill, 2, 0) || checkDuplicateOptimized(sheet, bill, COL_BARCODE, 0)) {
+            return { status: STATUS_DUP, sheet: target };
+        }
+        var row = Math.max(HEADER_ROWS, getLastRowInColumn(sheet, 1), getLastRowInColumn(sheet, COL_BARCODE)) + 1;
+        ensureStationRow(sheet, row);
+        if (record) {
+            sheet.getRange(row, 1, 1, 9).setValues([mapRecord(record)]);
+            sheet.getRange(row, COL_MONEY).setFormula(moneyFormula(row));
+        }
+        var status = record ? STATUS_OK : STATUS_MISSING;
+        sheet.getRange(row, COL_BARCODE, 1, 2).setValues([[bill, status]])
+            .setBackground(record ? COLOR_OK : COLOR_MISSING);
+        SpreadsheetApp.flush();
+        return { status: status, sheet: target, row: row };
+    } finally {
+        lock.releaseLock();
+        console.log("[SIDEBAR] " + JSON.stringify(metrics) + " " + (Date.now() - started) + "ms");
+    }
+}
+
+function scanSidebarHtml() {
+    return `<!DOCTYPE html><html lang="th"><head><meta charset="utf-8"><style>
+body{font:14px sans-serif;margin:12px;color:#202124}
+label{font-weight:bold}
+input{box-sizing:border-box;width:100%;margin:6px 0;padding:12px 8px;font-size:16px;border:3px solid #c5221f;background:#fce8e6}
+input:focus{outline:none;border-color:#188038;background:#fff}
+#hint{color:#c5221f;font-weight:bold}
+input:focus~#hint{visibility:hidden}
+#pending{margin:8px 0}
+ol{list-style:none;margin:0;padding:0}
+li{margin:4px 0;padding:8px;background:#f1f3f4;overflow-wrap:anywhere}
+li b{display:block}
+li.ok{background:#ccffcc}li.warn{background:#ffff99}li.error{background:#ffcccc}
+</style></head><body>
+<form id="form"><label for="scan">ช่องยิงบาร์โค้ด</label>
+<input id="scan" autocomplete="off" spellcheck="false" autofocus>
+<div id="hint">คลิกช่องนี้ก่อนยิง</div></form>
+<div id="pending" role="status">บันทึกครบแล้ว</div>
+<ol id="list" aria-live="polite"></ol>
+<script>
+${parseBillNumber}
+var input = document.getElementById("scan"), list = document.getElementById("list");
+var queue = [], saving = false;
+function showPending() {
+    var count = queue.length + (saving ? 1 : 0);
+    document.getElementById("pending").textContent = count
+        ? "กำลังบันทึก เหลือ " + count + " บิล อย่าเพิ่งปิดแถบนี้" : "บันทึกครบแล้ว";
+}
+// shortcut: บันทึกทีละใบ, ส่งเป็นชุดเมื่อคิวค้างยาวจนรอไม่ไหว
+function saveNext() {
+    if (saving || !queue.length) return showPending();
+    var job = queue.shift();
+    saving = true;
+    showPending();
+    function done(kind, text) {
+        job.item.className = kind;
+        job.note.textContent = text;
+        saving = false;
+        saveNext();
+    }
+    google.script.run.withSuccessHandler(function(r) {
+        done(r.status === "${STATUS_OK}" ? "ok" : r.status === "${STATUS_MISSING}" ? "warn" : "error",
+            r.status + (r.sheet ? " · " + r.sheet : "") + (r.row ? " แถว " + r.row : ""));
+    }).withFailureHandler(function(err) {
+        done("error", "บันทึกไม่สำเร็จ ยิงใบนี้อีกครั้ง: " + err.message);
+    }).scanFromSidebar(job.bill);
+}
+document.getElementById("form").onsubmit = function(event) {
+    event.preventDefault();
+    var bill = parseBillNumber(input.value);
+    input.value = "";
+    if (!bill) return;
+    var item = document.createElement("li"), number = document.createElement("b"), note = document.createElement("span");
+    number.textContent = bill;
+    note.textContent = "รอบันทึก";
+    item.append(number, note);
+    list.prepend(item);
+    queue.push({ bill: bill, item: item, note: note });
+    saveNext();
+};
+window.onfocus = function() { input.focus(); };
+input.focus();
+</script></body></html>`;
 }
 
 // ================= Manual edit + periodic smart sync =================
