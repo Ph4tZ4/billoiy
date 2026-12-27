@@ -228,6 +228,11 @@ function processBarcode(ss, sheet, range, row, raw, metrics) {
         range.activate();
         return "invalid";
     }
+    // แสดงเลข CR แทนลิงก์ทันที ก่อนค้น DataBase ซึ่งใช้เวลานานกว่า
+    if (bill !== raw) {
+        range.setValue(bill);
+        SpreadsheetApp.flush();
+    }
     var db = ss.getSheetByName(DB_SHEET);
     if (!db) {
         clearOwnedData(sheet, row);
@@ -287,7 +292,8 @@ function processBarcode(ss, sheet, range, row, raw, metrics) {
     sheet.getRange(row, 1, 1, 9).setValues([mapRecord(record)]);
     sheet.getRange(row, COL_MONEY).setFormula(moneyFormula(row));
     sheet.getRange(row, COL_BARCODE, 1, 2).setValues([[bill, STATUS_OK]]).setBackground(COLOR_OK);
-    activateBarcode(sheet, row + 1);
+    // Enter จากเครื่องยิงพาลงแถวถัดไปแล้ว ย้ายซ้ำจะรบกวนบิลที่กำลังยิง ยกเว้นแถวสุดท้ายที่ไม่มีแถวให้ลง
+    if (row === sheet.getMaxRows()) activateBarcode(sheet, row + 1);
     return "ok";
 }
 
@@ -313,7 +319,12 @@ function sortBills(sheet, range, val, ss) {
 }
 
 function activateBarcode(sheet, row) {
-    if (row > sheet.getMaxRows()) sheet.insertRowsAfter(sheet.getMaxRows(), row - sheet.getMaxRows());
+    var max = sheet.getMaxRows();
+    if (row > max) {
+        // แถวใหม่ต้องมีสูตร M:S ด้วย ไม่อย่างนั้นยอดสุทธิจะขาดบิลเหล่านี้
+        sheet.insertRowsAfter(max, 1000);
+        sheet.getRange(max, 13, 1, 7).copyTo(sheet.getRange(max + 1, 13, 1000, 7));
+    }
     sheet.getRange(row, COL_BARCODE).activate();
 }
 
