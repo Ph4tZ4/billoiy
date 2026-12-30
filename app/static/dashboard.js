@@ -540,6 +540,16 @@ function renderDashboardKpis(t) {
       <div class="kpi-meta"><span class="trend-pill neutral">เฉลี่ย ${fmt(t.avg_weight)}</span><span>ตัน / บิล</span></div>
     </article>
     <article class="kpi-cell">
+      <div class="kpi-label">จำนวนบิลรับอ้อย</div>
+      <div class="kpi-value">${fmt(t.count, 0)} <em>บิล</em></div>
+      <div class="kpi-meta"><span class="trend-pill ${okRate >= 90 ? 'up' : okRate > 0 ? 'warn' : 'neutral'}">↗ OK ${t.count ? fmt(okRate, 1) + '%' : '—'}</span><span>${fmt(t.ok, 0)} บิล</span></div>
+    </article>
+    <article class="kpi-cell">
+      <div class="kpi-label">CCS เฉลี่ย</div>
+      <div class="kpi-value">${fmt(t.avg_ccs)} <em>CCS</em></div>
+      <div class="kpi-meta"><span class="trend-pill ${t.unpriced ? 'warn' : 'neutral'}">รอราคา ${fmt(t.unpriced, 0)}</span><span>ถ่วงตามน้ำหนัก</span></div>
+    </article>
+    <article class="kpi-cell">
       <div class="kpi-label">ยอดเงินจ่ายรวม</div>
       <div class="kpi-value">${fmt(t.money, 0)} <em>บ.</em></div>
       <div class="kpi-meta"><span class="trend-pill neutral">${fmt(t.avg_price)}</span><span>บาท / ตัน</span></div>
@@ -547,17 +557,7 @@ function renderDashboardKpis(t) {
     <article class="kpi-cell">
       <div class="kpi-label">กำไร / ขาดทุนสุทธิ</div>
       <div class="kpi-value ${profitNeg ? 'is-neg' : ''}">${profitNeg ? '−' : ''}${fmt(Math.abs(t.profit), 0)} <em>บ.</em></div>
-      <div class="kpi-meta"><span class="trend-pill ${profitNeg ? 'down' : 'up'}">${profitNeg ? '↘ ขาดทุน' : '↗ กำไร'}</span><span>จากบิล OK</span></div>
-    </article>
-    <article class="kpi-cell">
-      <div class="kpi-label">จำนวนบิล / OK</div>
-      <div class="kpi-value">${fmt(t.count, 0)} <em>บิล</em></div>
-      <div class="kpi-meta"><span class="trend-pill ${okRate >= 90 ? 'up' : okRate > 0 ? 'warn' : 'neutral'}">↗ ${t.count ? fmt(okRate, 1) + '%' : '—'}</span><span>OK ${fmt(t.ok, 0)} บิล</span></div>
-    </article>
-    <article class="kpi-cell">
-      <div class="kpi-label">CCS เฉลี่ย</div>
-      <div class="kpi-value">${fmt(t.avg_ccs)} <em>CCS</em></div>
-      <div class="kpi-meta"><span class="trend-pill ${paidPct >= 80 ? 'up' : 'neutral'}">จ่ายแล้ว ${payTotal ? fmt(paidPct, 1) + '%' : '—'}</span><span>รอราคา ${fmt(t.unpriced, 0)}</span></div>
+      <div class="kpi-meta"><span class="trend-pill ${profitNeg ? 'down' : 'up'}">${profitNeg ? '↘ ขาดทุน' : '↗ กำไร'}</span><span>จ่ายแล้ว ${payTotal ? fmt(paidPct, 1) + '%' : '—'}</span></div>
     </article>
   </div>`;
 }
@@ -695,14 +695,14 @@ function renderOfficeKpis(t) {
   const camePct = pct(came, t.count);
   return `<div class="kpi-strip">
     <article class="kpi-cell">
-      <div class="kpi-label">บิลจากโรงงาน</div>
-      <div class="kpi-value">${fmt(t.count, 0)} <em>บิล</em></div>
-      <div class="kpi-meta"><span class="trend-pill neutral">${fmt(t.stations, 0)} สถานี</span><span>${t.first_date ? dateLabel(t.last_date) : 'ไม่มีวันที่'}</span></div>
-    </article>
-    <article class="kpi-cell">
       <div class="kpi-label">น้ำหนักอ้อยสุทธิ</div>
       <div class="kpi-value">${fmt(t.weight)} <em>ตัน</em></div>
       <div class="kpi-meta"><span class="trend-pill neutral">เฉลี่ย ${fmt(t.avg_weight)}</span><span>ตัน / บิล</span></div>
+    </article>
+    <article class="kpi-cell">
+      <div class="kpi-label">จำนวนบิลโรงงาน</div>
+      <div class="kpi-value">${fmt(t.count, 0)} <em>บิล</em></div>
+      <div class="kpi-meta"><span class="trend-pill ${camePct >= 80 ? 'up' : camePct > 0 ? 'warn' : 'neutral'}">↗ มาเบิก ${t.count ? fmt(camePct, 1) + '%' : '—'}</span><span>${fmt(t.stations, 0)} สถานี</span></div>
     </article>
     <article class="kpi-cell">
       <div class="kpi-label">CCS เฉลี่ย</div>
@@ -710,14 +710,14 @@ function renderOfficeKpis(t) {
       <div class="kpi-meta"><span class="trend-pill ${t.no_ccs ? 'warn' : 'up'}">ไม่มี CCS ${fmt(t.no_ccs, 0)}</span><span>ถ่วงตามน้ำหนัก</span></div>
     </article>
     <article class="kpi-cell">
+      <div class="kpi-label">ค่าน้ำมันรวม</div>
+      <div class="kpi-value">${fmt(t.oil, 0)} <em>บ.</em></div>
+      <div class="kpi-meta"><span class="trend-pill neutral">${fmt(t.liters, 0)} ลิตร</span><span>${t.first_date ? dateLabel(t.last_date) : 'ไม่มีวันที่'}</span></div>
+    </article>
+    <article class="kpi-cell">
       <div class="kpi-label">ยังไม่มาเบิก</div>
       <div class="kpi-value ${t.waiting ? 'is-neg' : ''}">${fmt(t.waiting, 0)} <em>บิล</em></div>
       <div class="kpi-meta"><span class="trend-pill ${t.overdue ? 'down' : 'neutral'}">เกิน 3 วัน ${fmt(t.overdue, 0)}</span><span>${fmt(t.waiting_weight, 1)} ตัน</span></div>
-    </article>
-    <article class="kpi-cell">
-      <div class="kpi-label">ค่าน้ำมันรวม</div>
-      <div class="kpi-value">${fmt(t.oil, 0)} <em>บ.</em></div>
-      <div class="kpi-meta"><span class="trend-pill up">มาเบิก ${t.count ? fmt(camePct, 1) + '%' : '—'}</span><span>${fmt(t.liters, 0)} ลิตร</span></div>
     </article>
   </div>`;
 }

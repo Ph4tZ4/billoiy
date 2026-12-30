@@ -111,7 +111,7 @@
 /* ===== Base ===== */
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html { scroll-padding-top: calc(var(--topbar-h) + var(--space-4)); -webkit-text-size-adjust: 100%; }
+html { scroll-padding-top: calc(var(--topbar-h) + var(--space-4)); -webkit-text-size-adjust: 100%; overflow-x: clip; }
 
 body {
   margin: 0;
@@ -120,6 +120,7 @@ body {
   font-family: var(--font-sans);
   font-size: var(--text-base);
   line-height: var(--leading-normal);
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -1011,7 +1012,15 @@ input.side-search:focus { background: var(--surface); border-color: var(--brand)
 .trend-bar.active, .trend-bar:hover, .trend-bar:focus { fill: var(--brand); }
 .trend-hit { fill: transparent; cursor: pointer; }
 .trend-avg-line { stroke: #9ca3af; stroke-width: 1.1; stroke-dasharray: 4 4; opacity: 0.7; }
-.trend-avg-label { font-size: 10.5px; fill: var(--muted); font-weight: 600; }
+.trend-avg-label {
+  font-size: 10.5px;
+  fill: var(--muted);
+  font-weight: 650;
+  paint-order: stroke;
+  stroke: #ffffff;
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
 .trend-empty-label { font: 13px var(--font-sans); fill: var(--muted); }
 .trend-peak-dot { fill: var(--surface); stroke: var(--brand); stroke-width: 2.5; }
 .trend-active-dot { fill: var(--brand); stroke: #ffffff; stroke-width: 2.5; filter: drop-shadow(0 2px 6px var(--brand-glow)); }
@@ -2313,60 +2322,61 @@ dialog > p, dialog form > p { font-size: var(--text-sm); }
 
 @media (max-width: 640px) {
   :root { --section-gap: 14px; --card-pad: 15px; }
-  main { padding: 0 12px calc(86px + env(safe-area-inset-bottom)); }
+  main { padding: 0 12px calc(28px + env(safe-area-inset-bottom)); }
+  main > :not(.topbar) { max-width: 100%; min-width: 0; }
 
-  /* Slim sticky topbar on mobile; Floating Pill Nav docks cleanly at bottom for thumb reach */
+  /* Clean non-overlapping 2-row header on mobile (no fixed overlap with topbar or iOS Safari bar) */
   .topbar {
-    margin: 0 -12px 12px;
-    padding: 8px 12px;
+    position: static;
+    margin: 0 0 12px;
+    padding: 10px 0 2px;
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
   }
   .topbar-inner {
     grid-template-columns: 1fr auto;
-    row-gap: 0;
+    row-gap: 10px;
   }
-  .brand-logo { width: 30px; height: 30px; }
-  .brand-text { font-size: 17px; }
-  .circle-btn { width: 36px; height: 36px; }
+  .brand-logo { width: 32px; height: 32px; }
+  .brand-text { font-size: 18px; }
+  .circle-btn { width: 38px; height: 38px; }
 
   .pill-nav {
-    position: fixed;
-    left: 12px;
-    right: 12px;
-    bottom: calc(10px + env(safe-area-inset-bottom));
-    z-index: 60;
-    width: auto;
-    padding: 5px;
-    background: rgba(255, 255, 255, 0.96);
-    backdrop-filter: saturate(1.6) blur(14px);
-    -webkit-backdrop-filter: saturate(1.6) blur(14px);
-    border: 1px solid rgba(17, 24, 39, 0.08);
-    box-shadow: 0 10px 30px -6px rgba(17, 24, 39, 0.2), 0 2px 8px rgba(17, 24, 39, 0.06);
+    position: static;
+    grid-column: 1 / -1;
+    grid-row: 2;
+    width: 100%;
+    padding: 4px;
+    background: var(--surface);
+    border: 1px solid rgba(17, 24, 39, 0.06);
+    box-shadow: var(--shadow-pill);
   }
   .pill-nav .nav {
     flex: 1 1 0;
-    min-height: 40px;
+    min-width: 0;
+    min-height: 38px;
     padding: 0 6px;
     font-size: 12px;
     gap: 4px;
   }
 
-  /* Compact above-the-fold page header */
+  /* Compact above-the-fold page header with zero horizontal overflow */
   .page-heading { flex-direction: column; align-items: stretch; gap: 10px; margin: 0 0 12px; }
   .page-heading h1 { font-size: 22px; }
   .page-sub { display: none; }
   .heading-actions {
-    display: flex;
-    flex-wrap: nowrap;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
-    overflow-x: auto;
-    scrollbar-width: none;
-    padding-bottom: 2px;
+    width: 100%;
   }
-  .heading-actions::-webkit-scrollbar { display: none; }
+  .heading-actions > .button:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .heading-actions .button {
-    flex: 1 0 auto;
+    width: 100%;
+    min-width: 0;
     min-height: 38px;
-    padding: 0 14px;
+    padding: 0 12px;
     font-size: 12.5px;
   }
 
@@ -2382,9 +2392,9 @@ dialog > p, dialog form > p { font-size: var(--text-sm); }
     padding: 12px 0;
     row-gap: 12px;
   }
-  .kpi-cell { padding: 2px 14px; gap: 5px; }
+  .kpi-cell { padding: 2px 12px; gap: 5px; }
   .kpi-label { font-size: 12px; }
-  .kpi-value { font-size: clamp(19px, 5.2vw, 23px); }
+  .kpi-value { font-size: clamp(17px, 4.7vw, 22px); }
   .kpi-value em { font-size: 12px; }
   .kpi-meta { font-size: 11px; gap: 4px; }
   .kpi-cell:nth-child(odd) { border-left: 0; }
@@ -2530,7 +2540,7 @@ dialog > p, dialog form > p { font-size: var(--text-sm); }
   .payment-controls > * { width: 100%; }
   .bulk-summary-grid, .metric-grid { grid-template-columns: minmax(0, 1fr); }
   dialog, .wide-dialog { padding: 18px 14px; border-radius: var(--r-xl); }
-  .toast-stack { left: 12px; right: 12px; bottom: calc(74px + env(safe-area-inset-bottom)); max-width: none; }
+  .toast-stack { left: 12px; right: 12px; bottom: calc(16px + env(safe-area-inset-bottom)); max-width: none; }
 
   /* Entries & Office Bill Tables -> Clean Mobile Bill Cards */
   #entries-view table, #entries-view tbody, #entries-view tr, #entries-view td,
