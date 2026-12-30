@@ -12,8 +12,8 @@ from .purchase import PurchaseRates, normalize_bill, paper_time, plate_key
 
 MAP = [0, 2, 5, 6, 9, 10, 11, 12, 13]
 HEADERS = ['Quota No.', 'เลขที่บิลรับอ้อย', 'วันที่', 'เกรดอ้อย', 'น้ำหนักอ้อยสุทธิ', 'CCS', 'ทะเบียนรถบรรทุก', 'ราคาน้ำมันรวม', 'จำนวนน้ำมัน(ลิตร)']
-# One bound value holding one or more station names separated by newlines.
-STATION_SQL = "instr(char(10)||?||char(10),char(10)||station||char(10))>0"
+# One bound value holding one or more station names or leading station codes, separated by newlines.
+STATION_SQL = "EXISTS(SELECT 1 FROM (SELECT char(10)||?||char(10) picked) WHERE instr(picked,char(10)||station||char(10))>0 OR (station GLOB '[0-9]*' AND instr(picked,char(10)||substr(station,1,instr(station||' ',' ')-1)||char(10))>0))"
 SEARCH_SQL = """(instr(LOWER(bill),LOWER(?))>0 OR instr(LOWER(COALESCE(json_extract(data,'$[6]'),'')),LOWER(?))>0 OR EXISTS(
     SELECT 1 FROM vehicles v JOIN customers c ON c.id=v.customer_id
     WHERE v.plate_key=plate_key(json_extract(entries.data,'$[6]'))
@@ -551,6 +551,67 @@ class Store:
         return dict(totals=totals, stations=stations, daily=daily, grades=grades, rows=rows, page=page,
                     available_stations=available, available_grades=available_grades, bounds=bounds,
                     office=dict(office) if office else None)
+
+    def missing_bills(self, hand='', station=''):
+        """Unscanned factory bills, split by likely reason, compared with a hand-calculated weight."""
+        hand = numeric(str(hand).replace(',', '').strip()) if str(hand or '').strip() else None
+        if hand is not None and hand < 0:
+            raise ValueError('ยอดคิดมือต้องไม่ติดลบ')
+        with self.connect() as db:
+            bills = db.execute('SELECT bill,station,data FROM bills').fetchall()
+            entries = db.execute('SELECT bill,station,data FROM entries').fetchall()
+
+        def item(row):
+            data, bill = json.loads(row['data']), normalize_bill(row['bill'])
+            book, _, number = bill.partition('/')
+            quota = str(data[0] or '')
+            return dict(bill=bill, station=row['station'], bill_date=bill_date(data[2]), weight=numeric(data[4]),
+                        quota=quota[:-2] if quota.endswith('.0') else quota, book=book,
+                        number=int(number) if number.isdecimal() else 0)
+
+        def total(items):
+            return dict(count=len(items), weight=float(sum(i['weight'] for i in items)))
+
+        def public(i, **extra):
+            return dict({key: i[key] for key in ('bill', 'station', 'bill_date', 'quota')}, weight=float(i['weight']), **extra)
+
+        scanned = [item(r) for r in entries]
+        have = {i['bill'] for i in scanned}
+        picked = set(station.split('\n')) if station else None
+        def chosen(i):
+            return picked is None or i['station'] in picked or (i['station'][:1].isdigit() and i['station'].split(' ')[0] in picked)
+        last, quotas = {}, set()
+        for i in scanned:
+            last[i['book']] = max(last.get(i['book'], 0), i['number'])
+            quotas.add((i['book'], i['quota']))
+        active = sorted({i['station'] for i in scanned})
+        scanned = [i for i in scanned if chosen(i)]
+        waiting = [i for i in map(item, bills) if i['bill'] not in have and chosen(i)]
+        groups = dict(dropped=[], other=[], pending=[], unused=[])
+        for i in sorted(waiting, key=lambda i: (i['station'], i['number'])):
+            if i['book'] not in last:
+                kind = 'unused'  # nothing from this station was ever scanned, so it is probably not ours
+            elif (i['book'], i['quota']) not in quotas:
+                kind = 'other'
+            else:
+                kind = 'dropped' if i['number'] < last[i['book']] else 'pending'
+            groups[kind].append(i)
+
+        system = total(scanned)
+        result = dict(system=system, stations=active, hand=None, diff=None, remaining=None, matches=[],
+                      groups={k: dict(total(v), rows=[] if k == 'unused' else [public(i) for i in v])
+                              for k, v in groups.items()})
+        if hand is not None:
+            diff = hand - sum(i['weight'] for i in scanned)
+            remaining = diff - sum(i['weight'] for i in groups['dropped'])
+            targets = {t for t in (abs(diff), remaining) if t > Decimal('0.01')}
+            def near(i):
+                return any(abs(i['weight'] - t) <= Decimal('0.005') for t in targets)
+            # A scanned bill of that weight may be counted twice (or skipped) by hand; an unscanned one only adds weight.
+            result.update(hand=float(hand), diff=float(diff), remaining=float(remaining), matches=(
+                [public(i, received=False) for k in ('dropped', 'other', 'pending') for i in groups[k] if diff > 0 and near(i)]
+                + [public(i, received=True) for i in scanned if near(i)])[:20])
+        return result
 
     def import_excel(self, path, include_entries=False):
         book = openpyxl.load_workbook(path, read_only=True, data_only=True)

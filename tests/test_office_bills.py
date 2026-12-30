@@ -35,6 +35,13 @@ class OfficeBillsTest(unittest.TestCase):
         self.assertEqual([r['bill'] for r in self.store.office_bills(state='waiting')['rows']], ['TEST042/3'])
         self.assertEqual(self.store.office_bills(station='สถานี 041')['totals']['count'], 2)
         self.assertEqual(self.store.office_bills(station='สถานี 041\nสถานี 042')['totals']['count'], 3)
+        with self.store.connect() as db:  # leading station codes work like full names, without matching other codes
+            db.execute("UPDATE bills SET station='600041 สถานี ก' WHERE station='สถานี 041'")
+        self.assertEqual(self.store.office_bills(station='600041\nสถานี 042')['totals']['count'], 3)
+        self.assertEqual(self.store.office_bills(station='60004')['totals']['count'], 0)
+        self.assertEqual(self.store.missing_bills(station='600041')['groups']['dropped']['count'], 0)
+        with self.store.connect() as db:
+            db.execute("UPDATE bills SET station='สถานี 041' WHERE station='600041 สถานี ก'")
         self.assertEqual(len(self.app.config['OPS'].filtered({'station': 'สถานี 041\nสถานี 042'})), 2)
         self.assertEqual(self.store.office_bills(start='2026-12-07', end='2026-12-07')['totals']['count'], 1)
         self.assertEqual(self.store.office_bills(search='041/2')['totals']['paid'], 1)
@@ -57,6 +64,56 @@ class OfficeBillsTest(unittest.TestCase):
         response = self.app.test_client().get('/api/office-bills?state=received', headers=headers)
         self.assertEqual(response.status_code, 200)
         self.assertEqual([r['bill'] for r in response.json['rows']], ['TEST041/1'])
+
+
+    def test_missing_bills(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        app = create_app(Path(temp.name)/'test.sqlite3')
+        store, office = app.config['STORE'], app.config['OFFICE']
+
+        def bill(name, weight, quota=101, station='สถานี 041'):
+            row = record(name, station=station)
+            row[0], row[9] = quota, weight
+            return row
+        path = Path(temp.name)/'office.xlsx'
+        path.write_bytes(workbook([
+            bill('TEST041/1', 10.26), bill('TEST041/2', 3.5), bill('TEST041/3', 4, quota=999),
+            bill('TEST041/10', 5.125), bill('TEST041/11', 7),
+            bill('TEST042/1', 8, station='สถานี 042'),
+            bill('TEST000/1', 20, station='โรงงาน'), bill('TEST000/2', 30, station='โรงงาน'),
+        ]))
+        office.commit(office.preview(path, 'office.xlsx', '2026-12-08T18:00')['token'])
+        for name in ('TEST041/1', 'TEST041/10', 'TEST000/2'):
+            store.scan(name)
+
+        stations = 'สถานี 041\nสถานี 042'
+
+        def names(result):
+            return {k: [r['bill'] for r in v['rows']] for k, v in result['groups'].items()}
+        result = store.missing_bills(station=stations)
+        self.assertEqual(names(result), dict(dropped=['TEST041/2'], other=['TEST041/3'], pending=['TEST041/11'], unused=[]))
+        self.assertEqual(result['groups']['unused']['count'], 1)
+        self.assertEqual(result['system'], dict(count=2, weight=15.385))
+        self.assertIsNone(result['diff'])
+
+        # 3.5 dropped + bill 1 added twice by hand, with a 0.003 rounding slip
+        result = store.missing_bills(station=stations, hand='29.148')
+        self.assertEqual((result['diff'], result['remaining']), (13.763, 10.263))
+        self.assertEqual([(r['bill'], r['received']) for r in result['matches']], [('TEST041/1', True)])
+        self.assertEqual([r['bill'] for r in store.missing_bills(station=stations, hand='18.885')['matches']], ['TEST041/2'])
+        self.assertEqual(store.missing_bills(station=stations, hand='15.385')['matches'], [])
+        # Hand total below the program: only scanned bills can explain it
+        self.assertEqual([r['bill'] for r in store.missing_bills(station=stations, hand='10.26')['matches']], ['TEST041/10'])
+        self.assertEqual(names(store.missing_bills(station='รวมโรงงาน'))['dropped'], ['TEST000/1'])
+        self.assertEqual(store.missing_bills()['system']['count'], 3)  # no station picked: everything, factory included
+        for bad in ('abc', '-1', 'NaN'):
+            with self.assertRaises(ValueError):
+                store.missing_bills(hand=bad)
+
+        client = app.test_client()
+        self.assertEqual(client.get('/api/missing-bills?hand=1,000').json['hand'], 1000)
+        self.assertEqual(client.get('/api/missing-bills?hand=abc').status_code, 400)
 
 
 if __name__ == '__main__':

@@ -761,7 +761,7 @@ $('bulk-form').onsubmit = async e => {
   e.preventDefault();
   try {
     bulkDraft = {
-      filters: { station: $('bulk-station').value, start: calendarControls['bulk-start'].getIso(), end: calendarControls['bulk-end'].getIso(), grade: $('bulk-grade').value },
+      filters: { station: stationFilter('bulk-station'), start: calendarControls['bulk-start'].getIso(), end: calendarControls['bulk-end'].getIso(), grade: $('bulk-grade').value },
       price: $('bulk-price').value, brake: $('bulk-brake').value
     };
     if (bulkDraft.filters.start === null || bulkDraft.filters.end === null) throw Error('กรุณาตรวจวันที่');
@@ -769,7 +769,7 @@ $('bulk-form').onsubmit = async e => {
     bulkDraft.signature = r.signature;
     const f = bulkDraft.filters;
     const filterChips = [
-      f.station || 'ทุกสถานี',
+      stationText('bulk-station'),
       f.start || f.end ? `${f.start ? isoToDisplay(f.start) : 'เริ่มต้น'} – ${f.end ? isoToDisplay(f.end) : 'ล่าสุด'}` : 'ทุกช่วงวันที่',
       f.grade ? 'เกรด ' + gradeLabel(f.grade) : 'ทุกเกรด'
     ];

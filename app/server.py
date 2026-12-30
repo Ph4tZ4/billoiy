@@ -312,6 +312,10 @@ def create_app(db_path=None, viewer_only=False, request_lock=None, web_host_mode
     def office_bills():
         return jsonify(store.office_bills(**{key:request.args.get(key,'') for key in ('station','start','end','search','state','grade','issue','page')}))
 
+    @app.get('/api/missing-bills')
+    def missing_bills():
+        return jsonify(store.missing_bills(request.args.get('hand',''),request.args.get('station','')))
+
     @app.get('/api/bill')
     def bill_preview():
         return jsonify(store.bill_preview(request.args.get('bill','')))

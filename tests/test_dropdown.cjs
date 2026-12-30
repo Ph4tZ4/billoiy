@@ -16,7 +16,10 @@ status.menu.listeners.pointerdown({clientX:10,clientY:10});status.menu.listeners
 status.menu.listeners.pointerdown({clientX:10,clientY:100});status.menu.onclick({target:status.menu.children[1]});assert.equal(nodes['dash-status'].value,'A');assert.equal(status.menu.hidden,true);assert.equal(nodes['dash-status'].lastEvent.type,'change');
 const multi=new Element('select');multi.multiple=true;multi.options=['','A','B','C'].map(v=>({value:v,text:v||'ทุกสถานี',selected:false}));nodes['office-station']=multi;
 vm.runInContext("enhanceSelect('office-station')",context);const stations=controls['office-station'];const tick=i=>{stations.menu.listeners.pointerdown({clientX:0,clientY:0});stations.menu.onclick({target:stations.menu.children[i]})};
-stations.input.onclick();tick(1);tick(3);assert.equal(vm.runInContext("stationFilter('office-station')",context),'A\nC');assert.equal(stations.menu.hidden,false);
-stations.close();assert.equal(stations.input.value,'เลือก 2 สถานี');stations.input.onclick();tick(1);stations.close();assert.equal(stations.input.value,'C');
+stations.input.onclick();tick(2);tick(4);assert.equal(vm.runInContext("stationFilter('office-station')",context),'A\nC');assert.equal(stations.menu.hidden,false);
+stations.close();assert.equal(stations.input.value,'เลือก 2 สถานี');stations.input.onclick();tick(2);stations.close();assert.equal(stations.input.value,'C');
 stations.input.onclick();tick(0);stations.close();assert.equal(vm.runInContext("stationFilter('office-station')",context),'');assert.equal(stations.input.value,'ทุกสถานี');
+multi.options=['','600035 ก','600036 ข','รวมโรงงาน'].map(v=>({value:v,text:v||'ทุกสถานี',selected:false}));const picked=()=>vm.runInContext("stationFilter('office-station')",context);
+stations.input.onclick();tick(1);assert.equal(picked(),'600035\n600036');stations.close();assert.equal(stations.input.value,'เฉพาะสถานี (2)');
+stations.input.onclick();tick(2);assert.equal(picked(),'600036');tick(1);assert.equal(picked(),'600035\n600036');tick(1);assert.equal(picked(),'');
 console.log('Dropdowns: choice-only fields, searchable multi-select station, unclipped portal and swipe does not select passed');

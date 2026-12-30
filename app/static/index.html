@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#266033">
+  <meta name="theme-color" content="#1e7a44">
   <title>BillOiy — ระบบงานอ้อย 2570</title>
   <link rel="icon" type="image/png" href="/logo-web.png?v=2">
   <link rel="stylesheet" href="style.css">
@@ -28,6 +28,9 @@
     <symbol id="i-calendar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></symbol>
     <symbol id="i-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></symbol>
     <symbol id="i-chevron-r" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="i-arrow-ur" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M9 7h8v8"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6-5.33-6-10a6 6 0 1 1 12 0c0 4.67-6 10-6 10Z"/><circle cx="12" cy="11" r="2.2"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></symbol>
     <symbol id="i-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5Z"/></symbol>
     <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></symbol>
@@ -38,49 +41,28 @@
     <symbol id="i-wifi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0M1.42 9a16 16 0 0 1 21.16 0M8.53 16.11a6 6 0 0 1 6.95 0M12 20h.01"/></symbol>
   </svg>
 
-  <button type="button" id="nav-backdrop" class="nav-backdrop" aria-label="ปิดเมนู" hidden></button>
+  <button type="button" id="nav-backdrop" class="nav-backdrop" aria-label="ปิดแผงสถานี" hidden></button>
 
-  <aside class="sidebar" id="sidebar">
-    <button type="button" id="menu-close" class="icon-button menu-close" aria-label="ปิดเมนู">
-      <svg class="ico" aria-hidden="true"><use href="#i-close"/></svg>
-    </button>
-    <div class="brand">
-      <img class="brand-logo" src="logo-web.png" alt="โลโก้ BillOiy" width="46" height="46">
-      <div class="brand-text">BillOiy<span>งานอ้อย • ฤดูการผลิต 2570</span></div>
-      <button type="button" id="sidebar-collapse" class="icon-button desktop-toggle" aria-label="พับหรือกางแถบเมนูด้านข้าง" aria-expanded="true" title="พับ/กางแถบเมนู">
-        <svg class="ico" aria-hidden="true"><use href="#i-panel"/></svg>
+  <aside class="sidebar station-drawer" id="sidebar" aria-label="สถานีรับซื้อและสถานะระบบ">
+    <div class="drawer-head">
+      <div class="brand">
+        <img class="brand-logo" src="logo-web.png" alt="โลโก้ BillOiy" width="38" height="38">
+        <div class="brand-text">BillOiy<span>สถานีรับซื้อ • 2570</span></div>
+      </div>
+      <button type="button" id="menu-close" class="icon-button menu-close" aria-label="ปิดแผงสถานี">
+        <svg class="ico" aria-hidden="true"><use href="#i-close"/></svg>
       </button>
     </div>
 
-    <nav aria-label="เมนูหลัก" class="nav-group">
-      <div class="nav-label">พื้นที่ทำงาน</div>
-      <button type="button" class="nav active" id="dashboard-nav" aria-current="page" title="Dashboard">
-        <svg class="ico" aria-hidden="true"><use href="#i-dashboard"/></svg>
-        <span>Dashboard</span>
-      </button>
-      <button type="button" class="nav" id="office-nav" title="ข้อมูลบิลโรงงาน">
-        <svg class="ico" aria-hidden="true"><use href="#i-db"/></svg>
-        <span>ข้อมูลบิลโรงงาน</span>
-      </button>
-      <button type="button" class="nav" id="all-stations" title="รายการรับอ้อย">
-        <svg class="ico" aria-hidden="true"><use href="#i-list"/></svg>
-        <span>รายการรับอ้อย</span>
-      </button>
-      <button type="button" class="nav" id="operations-open" title="จัดการข้อมูลและตั้งค่า">
-        <svg class="ico" aria-hidden="true"><use href="#i-settings"/></svg>
-        <span>จัดการข้อมูลและตั้งค่า</span>
-        <span id="failed-badge" class="nav-badge" hidden>0</span>
-      </button>
-    </nav>
-
     <div class="side-section">
-      <span>สถานีรับซื้อ</span>
+      <span>สถานีรับซื้อทั้งหมด</span>
       <span id="station-count" class="count-pill">0</span>
     </div>
     <div class="side-search-wrap">
       <svg class="ico search-ico" aria-hidden="true"><use href="#i-search"/></svg>
       <input id="station-search" class="side-search" type="search" placeholder="ค้นหาสถานี…" aria-label="ค้นหาสถานี">
     </div>
+    <button type="button" id="drawer-all-stations" class="station station-all">แสดงทุกสถานี</button>
     <div id="stations" class="stations" role="list"></div>
 
     <div class="side-bottom" title="ฐานข้อมูลบนเครื่อง • บันทึกอัตโนมัติทุกการแก้ไข">
@@ -91,12 +73,42 @@
   </aside>
 
   <main id="main" tabindex="-1">
-    <header class="topbar">
-      <div class="topbar-left">
-        <button type="button" id="menu-toggle" class="menu-toggle" aria-label="เปิดเมนู" aria-controls="sidebar" aria-expanded="false">
-          <svg class="ico" aria-hidden="true"><use href="#i-menu"/></svg>
-        </button>
-        <div class="mobile-title" id="mobile-title">Dashboard</div>
+    <header class="topbar" id="app-header">
+      <div class="topbar-inner">
+        <div class="topbar-left">
+          <div class="brand header-brand">
+            <img class="brand-logo" src="logo-web.png" alt="โลโก้ BillOiy" width="36" height="36">
+            <div class="brand-text">BillOiy</div>
+          </div>
+          <div class="mobile-title" id="mobile-title" hidden>Dashboard</div>
+        </div>
+
+        <nav aria-label="เมนูหลัก" class="pill-nav">
+          <button type="button" class="nav active" id="dashboard-nav" aria-current="page" title="ภาพรวม Dashboard">
+            <span>ภาพรวม</span>
+          </button>
+          <button type="button" class="nav" id="office-nav" title="ข้อมูลบิลโรงงาน">
+            <span>บิลโรงงาน</span>
+          </button>
+          <button type="button" class="nav" id="all-stations" title="รายการรับอ้อย">
+            <span>รายการรับอ้อย</span>
+          </button>
+          <button type="button" class="nav" id="operations-open" title="จัดการข้อมูลและตั้งค่า">
+            <span>ตั้งค่า</span>
+            <span id="failed-badge" class="nav-badge" hidden>0</span>
+          </button>
+        </nav>
+
+        <div class="topbar-right">
+          <button type="button" id="header-alerts-btn" class="circle-btn" aria-label="บิลที่ต้องตรวจสอบ" title="บิลยิงไม่สำเร็จ / การแจ้งเตือน">
+            <svg class="ico" aria-hidden="true"><use href="#i-bell"/></svg>
+            <span id="header-alert-dot" class="circle-dot" hidden></span>
+          </button>
+          <button type="button" id="menu-toggle" class="circle-btn station-trigger" aria-label="เลือกสถานีรับซื้อและสถานะระบบ" aria-controls="sidebar" aria-expanded="false" title="เลือกสถานีรับซื้อ">
+            <svg class="ico" aria-hidden="true"><use href="#i-pin"/></svg>
+            <span id="header-station-badge" class="circle-count" hidden>0</span>
+          </button>
+        </div>
       </div>
     </header>
 
@@ -108,6 +120,9 @@
           <p id="subtitle" class="station-sub" hidden></p>
         </div>
         <div class="heading-actions">
+          <button type="button" id="entries-station-pick" class="button secondary">
+            <svg class="ico" aria-hidden="true"><use href="#i-pin"/></svg> <span id="entries-station-label">ทุกสถานี</span>
+          </button>
           <button type="button" id="import-open" class="button secondary">
             <svg class="ico" aria-hidden="true"><use href="#i-upload"/></svg> นำเข้า Excel
           </button>
@@ -236,15 +251,18 @@
     <section id="dashboard-view">
       <div class="page-heading">
         <div>
-          <h1>Dashboard</h1>
+          <h1 id="dash-greeting">ภาพรวมงานอ้อย 2570</h1>
           <p class="page-sub">ภาพรวมน้ำหนักอ้อย ยอดเงินจ่าย กำไร / ขาดทุน และคุณภาพข้อมูลตามตัวกรอง</p>
         </div>
         <div class="heading-actions">
-          <button type="button" class="button secondary" id="dash-refresh">
-            <svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg> อัปเดตข้อมูล
-          </button>
           <button type="button" class="button primary" id="report-dashboard">
             <svg class="ico" aria-hidden="true"><use href="#i-download"/></svg> รายงาน Excel
+          </button>
+          <button type="button" class="button secondary" id="dash-missing-open">
+            <svg class="ico" aria-hidden="true"><use href="#i-alert"/></svg> ตรวจบิลตกหล่น
+          </button>
+          <button type="button" class="button secondary" id="dash-refresh">
+            <svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg> อัปเดตข้อมูล
           </button>
         </div>
       </div>
@@ -280,7 +298,7 @@
       <div id="dash-context" class="dash-context" role="status" aria-live="polite">สรุปจากรายการที่บันทึกและนำเข้าในโปรแกรม</div>
       <section id="dash-kpis" class="dash-kpis-wrap" aria-label="ตัวชี้วัดหลัก"></section>
 
-      <div class="dash-grid">
+      <div class="bento-primary-grid">
         <article class="chart-card trend-card">
           <div class="chart-heading trend-heading">
             <div class="trend-title">
@@ -288,56 +306,69 @@
               <p>น้ำหนักสุทธิตามวันที่บิล • หน่วยตัน</p>
               <span id="dash-period" class="trend-period"></span>
             </div>
-            <div class="trend-filter">
-              <label>ช่วงเวลา
-                <select id="trend-range" aria-label="ช่วงเวลาของกราฟ">
-                  <option value="today">วันนี้</option>
-                  <option value="7d">7 วัน</option>
-                  <option value="1m">1 เดือน</option>
-                  <option value="3m">3 เดือน</option>
-                  <option value="6m">6 เดือน</option>
-                  <option value="1y">1 ปี</option>
-                  <option value="all" selected>ทั้งหมด</option>
-                </select>
-              </label>
+            <div class="trend-controls">
+              <div class="chart-mode-toggle" data-trend-mode="dash-trend" role="group" aria-label="รูปแบบกราฟ">
+                <button type="button" class="mode-pill active" data-mode="spline" aria-pressed="true">เส้น</button>
+                <button type="button" class="mode-pill" data-mode="bar" aria-pressed="false">แท่ง</button>
+              </div>
+              <div class="trend-filter">
+                <label class="sr-only-label">ช่วงเวลา
+                  <select id="trend-range" aria-label="ช่วงเวลาของกราฟ">
+                    <option value="today">วันนี้</option>
+                    <option value="7d">7 วัน</option>
+                    <option value="1m">1 เดือน</option>
+                    <option value="3m">3 เดือน</option>
+                    <option value="6m">6 เดือน</option>
+                    <option value="1y">1 ปี</option>
+                    <option value="all" selected>ทั้งหมด</option>
+                  </select>
+                </label>
+              </div>
             </div>
           </div>
           <div id="dash-trend"></div>
           <div id="trend-view-summary" class="trend-view-summary" role="status" aria-live="polite"></div>
-          <p class="chart-note trend-help">ช่วงเวลามีผลเฉพาะกราฟนี้ • แตะหรือวางเมาส์บนแท่งเพื่อดูน้ำหนักและจำนวนบิล</p>
+          <p class="chart-note trend-help">ช่วงเวลามีผลเฉพาะกราฟนี้ • แตะหรือวางเมาส์บนจุดกราฟเพื่อดูน้ำหนักและจำนวนบิล</p>
         </article>
 
-        <article class="chart-card">
+        <article class="chart-card donut-card">
           <div class="chart-heading">
             <div>
-              <h2>สถานีที่รับอ้อยมากที่สุด</h2>
+              <h2>สัดส่วนเกรดอ้อย</h2>
+              <p>น้ำหนักสุทธิแต่ละเกรด</p>
+            </div>
+            <button type="button" class="card-arrow-btn" id="dash-to-entries" aria-label="ดูรายการรับอ้อย" title="ดูรายการรับอ้อย">
+              <svg class="ico" aria-hidden="true"><use href="#i-arrow-ur"/></svg>
+            </button>
+          </div>
+          <div id="dash-grades"></div>
+        </article>
+      </div>
+
+      <div class="bento-secondary-grid">
+        <article class="chart-card quality-card">
+          <div class="chart-heading">
+            <div>
+              <h2>การจ่ายเงินและตรวจสอบ</h2>
+              <p>สถานะการจ่ายและบิลที่ควรตรวจ</p>
+            </div>
+            <button type="button" class="card-arrow-btn" id="dash-to-ops" aria-label="ไปหน้าจัดการข้อมูล" title="ไปหน้าจัดการข้อมูล">
+              <svg class="ico" aria-hidden="true"><use href="#i-arrow-ur"/></svg>
+            </button>
+          </div>
+          <div id="dash-payment-summary"></div>
+          <div id="dash-quality"></div>
+          <p class="dash-definition">วันที่อ่านไม่ได้รวมในยอดทั้งหมด แต่ไม่รวมในกราฟรายวัน</p>
+        </article>
+
+        <article class="chart-card ranking-card">
+          <div class="chart-heading">
+            <div>
+              <h2>สถานีรับอ้อยสูงสุด</h2>
               <p>10 อันดับตามน้ำหนักสุทธิ</p>
             </div>
           </div>
           <div id="dash-ranking"></div>
-        </article>
-      </div>
-
-      <div class="dash-grid lower-grid">
-        <article class="chart-card">
-          <div class="chart-heading">
-            <div>
-              <h2>รายการที่ควรตรวจสอบ</h2>
-              <p>ตัวชี้วัดคุณภาพข้อมูลและน้ำมันในมุมมองนี้</p>
-            </div>
-          </div>
-          <div id="dash-quality"></div>
-          <p class="dash-definition">วันที่อ่านไม่ได้ยังรวมในยอดทั้งหมด แต่ไม่รวมในกราฟรายวัน และไม่อยู่ในผลกรองช่วงวันที่</p>
-        </article>
-
-        <article class="chart-card">
-          <div class="chart-heading">
-            <div>
-              <h2>สัดส่วนเกรดอ้อย</h2>
-              <p>เปรียบเทียบสัดส่วนและน้ำหนักสุทธิแต่ละเกรด</p>
-            </div>
-          </div>
-          <div id="dash-grades"></div>
         </article>
       </div>
 
@@ -353,13 +384,14 @@
             <caption class="sr-only">สรุปแต่ละสถานี (Dashboard)</caption>
             <thead>
               <tr>
+                <th>No</th>
                 <th>สถานี</th>
                 <th class="num">จำนวนบิล</th>
                 <th class="num">น้ำหนัก (ตัน)</th>
                 <th class="num">CCS เฉลี่ย</th>
                 <th class="num">น้ำมัน (บาท)</th>
                 <th class="num">เงินจ่าย (บาท)</th>
-                <th class="num">กำไร / ขาดทุน (บาท)</th>
+                <th class="num">กำไร / ขาดทุน</th>
                 <th class="num">สถานะ OK</th>
               </tr>
             </thead>
@@ -378,6 +410,9 @@
           <p class="page-sub">บิลทั้งหมดจากชีต DataBase ของโรงงาน • ดูว่าบิลไหนลูกค้ามาเบิกเงินแล้วหรือยัง</p>
         </div>
         <div class="heading-actions">
+          <button type="button" class="button secondary" id="missing-open">
+            <svg class="ico" aria-hidden="true"><use href="#i-alert"/></svg> ตรวจบิลตกหล่น
+          </button>
           <button type="button" class="button secondary" id="office-refresh">
             <svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg> อัปเดตข้อมูล
           </button>
@@ -423,7 +458,7 @@
       <div id="office-context" class="dash-context" role="status" aria-live="polite">กำลังโหลด…</div>
       <section id="office-kpis" class="dash-kpis-wrap" aria-label="ตัวชี้วัดบิลโรงงาน"></section>
 
-      <div class="dash-grid">
+      <div class="bento-primary-grid">
         <article class="chart-card trend-card">
           <div class="chart-heading trend-heading">
             <div class="trend-title">
@@ -431,46 +466,32 @@
               <p>น้ำหนักสุทธิตามวันที่บิล • หน่วยตัน</p>
               <span id="office-period" class="trend-period"></span>
             </div>
-            <div class="trend-filter">
-              <label>ช่วงเวลา
-                <select id="office-trend-range" aria-label="ช่วงเวลาของกราฟ">
-                  <option value="today">วันนี้</option>
-                  <option value="7d">7 วัน</option>
-                  <option value="1m">1 เดือน</option>
-                  <option value="3m">3 เดือน</option>
-                  <option value="6m">6 เดือน</option>
-                  <option value="1y">1 ปี</option>
-                  <option value="all" selected>ทั้งหมด</option>
-                </select>
-              </label>
+            <div class="trend-controls">
+              <div class="chart-mode-toggle" data-trend-mode="office-trend" role="group" aria-label="รูปแบบกราฟ">
+                <button type="button" class="mode-pill active" data-mode="spline" aria-pressed="true">เส้น</button>
+                <button type="button" class="mode-pill" data-mode="bar" aria-pressed="false">แท่ง</button>
+              </div>
+              <div class="trend-filter">
+                <label class="sr-only-label">ช่วงเวลา
+                  <select id="office-trend-range" aria-label="ช่วงเวลาของกราฟ">
+                    <option value="today">วันนี้</option>
+                    <option value="7d">7 วัน</option>
+                    <option value="1m">1 เดือน</option>
+                    <option value="3m">3 เดือน</option>
+                    <option value="6m">6 เดือน</option>
+                    <option value="1y">1 ปี</option>
+                    <option value="all" selected>ทั้งหมด</option>
+                  </select>
+                </label>
+              </div>
             </div>
           </div>
           <div id="office-trend"></div>
           <div id="office-trend-summary" class="trend-view-summary" role="status" aria-live="polite"></div>
-          <p class="chart-note trend-help">แตะหรือวางเมาส์บนแท่งเพื่อดูน้ำหนักและจำนวนบิล</p>
+          <p class="chart-note trend-help">แตะหรือวางเมาส์บนจุดกราฟเพื่อดูน้ำหนักและจำนวนบิล</p>
         </article>
-        <article class="chart-card">
-          <div class="chart-heading">
-            <div>
-              <h2>สถานีที่ส่งอ้อยมากที่สุด</h2>
-              <p>10 อันดับตามน้ำหนักสุทธิ</p>
-            </div>
-          </div>
-          <div id="office-ranking"></div>
-        </article>
-      </div>
 
-      <div class="dash-grid lower-grid">
-        <article class="chart-card">
-          <div class="chart-heading">
-            <div>
-              <h2>รายการที่ควรตรวจสอบ</h2>
-              <p>กดเพื่อกรองดูเฉพาะบิลกลุ่มนั้น</p>
-            </div>
-          </div>
-          <div id="office-quality"></div>
-        </article>
-        <article class="chart-card">
+        <article class="chart-card donut-card">
           <div class="chart-heading">
             <div>
               <h2>สัดส่วนเกรดอ้อย</h2>
@@ -478,6 +499,29 @@
             </div>
           </div>
           <div id="office-grades"></div>
+        </article>
+      </div>
+
+      <div class="bento-secondary-grid">
+        <article class="chart-card quality-card">
+          <div class="chart-heading">
+            <div>
+              <h2>การมาเบิกและตรวจสอบ</h2>
+              <p>กดเพื่อกรองดูเฉพาะบิลกลุ่มนั้น</p>
+            </div>
+          </div>
+          <div id="office-claim-summary"></div>
+          <div id="office-quality"></div>
+        </article>
+
+        <article class="chart-card ranking-card">
+          <div class="chart-heading">
+            <div>
+              <h2>สถานีที่ส่งอ้อยมากที่สุด</h2>
+              <p>10 อันดับตามน้ำหนักสุทธิ</p>
+            </div>
+          </div>
+          <div id="office-ranking"></div>
         </article>
       </div>
 
@@ -493,6 +537,7 @@
             <caption class="sr-only">สรุปแต่ละสถานี (บิลโรงงาน)</caption>
             <thead>
               <tr>
+                <th>No</th>
                 <th>สถานี</th>
                 <th class="num">จำนวนบิล</th>
                 <th class="num">น้ำหนัก (ตัน)</th>
@@ -699,6 +744,28 @@
     </div>
   </dialog>
 
+  <dialog id="missing-dialog" class="wide-dialog" aria-labelledby="missing-title">
+    <div class="dialog-heading">
+      <div>
+        <h2 id="missing-title">ตรวจบิลตกหล่น</h2>
+        <p>เทียบยอดคิดมือกับบิลที่ยิงแล้ว และหาบิลใน DataBase ที่ยังไม่ได้ยิง</p>
+      </div>
+      <button type="button" class="icon-button close-dialog" aria-label="ปิด">
+        <svg class="ico" aria-hidden="true"><use href="#i-close"/></svg>
+      </button>
+    </div>
+    <form id="missing-form" class="dash-filters">
+      <label>สถานี
+        <select id="missing-station" multiple><option value="">ทุกสถานี</option></select>
+      </label>
+      <label>ยอดคิดมือ (ตัน)
+        <input id="missing-hand" type="text" inputmode="decimal" placeholder="เช่น 30,670.525" autocomplete="off">
+      </label>
+      <button type="submit" class="button primary" id="missing-submit">ตรวจยอด</button>
+    </form>
+    <div id="missing-result" aria-live="polite"></div>
+  </dialog>
+
   <dialog id="detail-dialog" class="wide-dialog" aria-labelledby="detail-title">
     <div class="dialog-heading">
       <h2 id="detail-title">รายละเอียดบิล</h2>
@@ -719,7 +786,7 @@
     <p>ใช้กับรายการแบบเดิมที่ยังไม่จ่าย บิลที่ใช้ตารางราคาจ่ายให้อัปเดตในเมนูราคาจ่ายชาวไร่</p>
     <form id="bulk-form">
       <label>สถานี
-        <select id="bulk-station"><option value="">ทุกสถานี</option></select>
+        <select id="bulk-station" multiple><option value="">ทุกสถานี</option></select>
       </label>
       <label>ตั้งแต่วันที่
         <input id="bulk-start" type="text">

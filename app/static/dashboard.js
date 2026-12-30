@@ -30,10 +30,18 @@ selectStation = async s => { setView('entries'); return originalSelectStation(s)
 const comboControls={};
 const chosen = select => [...select.options].filter(o => o.value && o.selected).map(o => o.value);
 // Several stations travel as one newline-separated value; the server splits them.
-const stationFilter = id => chosen($(id)).join('\n');
-function stationText(value) {
-  const names = value ? value.split('\n') : [];
-  return names.length > 1 ? `เลือก ${names.length} สถานี` : names[0] || 'ทุกสถานี';
+// Station codes instead of full Thai names keep the URL under the host's request-line limit.
+const stationFilter = id => chosen($(id)).map(name => name.match(/^\d+(?= )/)?.[0] || name).join('\n');
+const FACTORY = 'รวมโรงงาน', STATIONS_ONLY = '__stations__';
+const stationOptions = select => [...select.options].filter(o => o.value && o.value !== FACTORY);
+function stationsOnly(select) {
+  const stations = stationOptions(select);
+  return stations.length > 0 && stations.every(o => o.selected) && chosen(select).length === stations.length;
+}
+function stationText(id) {
+  const names = chosen($(id));
+  if (names.length > 1) return stationsOnly($(id)) ? `เฉพาะสถานี (${names.length})` : `เลือก ${names.length} สถานี`;
+  return names[0] || 'ทุกสถานี';
 }
 function enhanceSelect(id, { searchable = !['dash-status', 'dash-grade', 'bulk-grade', 'trend-range', 'sort', 'office-state', 'office-grade', 'office-issue', 'office-trend-range'].includes(id) } = {}) {
   const select = $(id);
@@ -79,9 +87,11 @@ function enhanceSelect(id, { searchable = !['dash-status', 'dash-grade', 'bulk-g
 
   const render = () => {
     const q = searchable ? input.value.trim().toLowerCase() : '';
-    const items = [...select.options].filter(o => !q || o.text.toLowerCase().includes(q));
+    const all = [...select.options];
+    if (multiple) all.splice(1, 0, { value: STATIONS_ONLY, text: 'เฉพาะสถานี (ไม่รวมโรงงาน)' });
+    const items = all.filter(o => !q || o.text.toLowerCase().includes(q));
     if (c.focusIdx >= items.length) c.focusIdx = items.length - 1;
-    const isOn = o => !multiple ? o.value === select.value : o.value ? o.selected : !chosen(select).length;
+    const isOn = o => !multiple ? o.value === select.value : o.value === STATIONS_ONLY ? stationsOnly(select) : o.value ? o.selected : !chosen(select).length;
     menu.innerHTML = items.map((o, idx) =>
       `<button type="button" role="option" aria-selected="${isOn(o)}" data-value="${esc(o.value)}" class="${isOn(o) ? 'selected' : ''}${idx === c.focusIdx ? ' focused' : ''}">${esc(o.text)}</button>`
     ).join('') || '<span class="no-option">ไม่พบตัวเลือก</span>';
@@ -89,7 +99,10 @@ function enhanceSelect(id, { searchable = !['dash-status', 'dash-grade', 'bulk-g
 
   const commit = value => {
     if (multiple) {
-      for (const o of select.options) {
+      if (value === STATIONS_ONLY) {
+        const on = !stationsOnly(select);
+        for (const o of select.options) o.selected = on && !!o.value && o.value !== FACTORY;
+      } else for (const o of select.options) {
         if (!value) o.selected = false;
         else if (o.value === value) o.selected = !o.selected;
       }
@@ -159,7 +172,7 @@ function syncCombo(id) {
   const c = comboControls[id];
   // An open checkbox menu keeps the user's search text while results reload.
   if (!c || (c.select.multiple && !c.menu.hidden)) return;
-  const text = c.select.multiple ? stationText(stationFilter(id)) : c.select.options[c.select.selectedIndex]?.text || '';
+  const text = c.select.multiple ? stationText(id) : c.select.options[c.select.selectedIndex]?.text || '';
   if (c.searchable) c.input.value = text;
   else c.input.textContent = text;
 }
@@ -309,85 +322,134 @@ function profitCell(value) {
 function bars(items, label, value, unit) {
   if (!items.length) return '<div class="chart-empty">ไม่มีข้อมูลที่ตรงกับตัวกรอง</div>';
   const max = Math.max(...items.map(i => Number(i[value])), 0);
-  return items.map(i =>
-    `<div class="bar-item"><div><span title="${esc(i[label])}">${esc(i[label])}</span><strong>${fmt(i[value])} ${unit}</strong></div>` +
+  return items.map((i, idx) =>
+    `<div class="bar-item"><div class="bar-item-head"><span class="rank-num">${idx + 1}</span><span class="bar-label" title="${esc(i[label])}">${esc(i[label])}</span><strong>${fmt(i[value])} ${unit}</strong></div>` +
     `<div class="bar-track"><span style="width:${max ? Math.max(0, Number(i[value]) / max * 100) : 0}%"></span></div></div>`
   ).join('');
 }
 
-const GRADE_COLORS = ['#266033', '#4f915b', '#87bf8c', '#c99b2e', '#d97736', '#7c8b80'];
+function accentBrandColor() {
+  if (typeof getComputedStyle !== 'function') return '#1e7a44';
+  return getComputedStyle(document.documentElement).getPropertyValue('--brand').trim() || '#1e7a44';
+}
+
+function gradePalette() {
+  return [accentBrandColor(), '#111827', '#f59e0b', '#cbd5e1', '#10b981', '#6366f1'];
+}
+
 function renderGrades(grades) {
   if (!grades.length) return '<div class="chart-empty">ไม่มีข้อมูลเกรดอ้อยในมุมมองนี้</div>';
+  const colors = gradePalette();
   const total = grades.reduce((s, g) => s + Number(g.weight || 0), 0);
-  const stack = `<div class="grade-stack" aria-hidden="true">${grades.map((g, i) => {
-    const pct = total ? Number(g.weight || 0) / total * 100 : 0;
-    return `<span style="width:${pct}%;background:${GRADE_COLORS[i % GRADE_COLORS.length]}"></span>`;
-  }).join('')}</div>`;
-  const rows = grades.map((g, i) => {
-    const pct = total ? Number(g.weight || 0) / total * 100 : 0;
-    return `<div class="grade-row"><span class="grade-name"><span class="grade-dot" style="background:${GRADE_COLORS[i % GRADE_COLORS.length]}"></span>เกรด ${esc(gradeLabel(g.grade))}</span>` +
-      `<span class="grade-val"><strong>${fmt(g.weight)} ตัน</strong><span>${fmt(pct, 1)}%</span></span></div>`;
+  const r = 68, cx = 100, cy = 100, circ = 2 * Math.PI * r;
+  const nonZero = grades.filter(g => Number(g.weight || 0) > 0);
+  const gap = nonZero.length > 1 ? 6 : 0;
+  let offset = 0;
+
+  const arcs = grades.map((g, i) => {
+    const w = Number(g.weight || 0);
+    const pctVal = total ? w / total : 0;
+    const rawLen = pctVal * circ;
+    const segLen = Math.max(0, rawLen - gap);
+    const dashOffset = -offset;
+    offset += rawLen;
+    if (segLen <= 0.2) return '';
+    return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${colors[i % colors.length]}" stroke-width="22" stroke-dasharray="${segLen.toFixed(2)} ${(circ - segLen).toFixed(2)}" stroke-dashoffset="${dashOffset.toFixed(2)}" stroke-linecap="${nonZero.length > 1 ? 'round' : 'butt'}"/>`;
   }).join('');
-  return stack + rows;
+
+  const donut = `<div class="donut-wrap">
+    <svg class="donut-svg" viewBox="0 0 200 200" role="img" aria-label="สัดส่วนเกรดอ้อย รวม ${esc(fmt(total))} ตัน">
+      <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#f1f3f5" stroke-width="22"/>
+      <g transform="rotate(-90 ${cx} ${cy})">${arcs}</g>
+    </svg>
+    <div class="donut-center">
+      <strong>${fmt(total, total >= 1000 ? 0 : 1)}</strong>
+      <span>ตันรวม</span>
+    </div>
+  </div>`;
+
+  const legend = `<div class="donut-legend">${grades.map((g, i) => {
+    const pctVal = total ? Number(g.weight || 0) / total * 100 : 0;
+    return `<div class="donut-legend-item">
+      <span class="grade-dot" style="background:${colors[i % colors.length]}"></span>
+      <div class="donut-legend-text">
+        <span class="donut-legend-name">เกรด ${esc(gradeLabel(g.grade))}</span>
+        <small>${fmt(g.weight, 1)} ตัน • <strong>${fmt(pctVal, 1)}%</strong></small>
+      </div>
+    </div>`;
+  }).join('')}</div>`;
+  return donut + legend;
+}
+
+function miniSparkBars(percent, tone = 'ok') {
+  const clamped = Math.max(0, Math.min(100, Number(percent) || 0));
+  const totalBars = 12, filled = Math.round(clamped / 100 * totalBars);
+  const heights = [42, 65, 52, 80, 62, 92, 74, 88, 58, 96, 70, 84];
+  const barsHtml = heights.map((h, i) =>
+    `<i class="${i < filled ? 'on ' + tone : ''}" style="height:${h}%"></i>`
+  ).join('');
+  return `<div class="spark-cell"><span class="spark-pct">${fmt(clamped, 1)}%</span><span class="mini-bars" aria-hidden="true">${barsHtml}</span></div>`;
 }
 
 function renderDashboardKpis(t) {
-  const profitTotal = Math.max(0, Number(t.profit_positive || 0)) + Math.max(0, Number(t.loss || 0));
-  const profitPct = profitTotal ? Math.max(0, Number(t.profit_positive || 0)) / profitTotal * 100 : 0;
-  const lossPct = profitTotal ? 100 - profitPct : 0;
   const payTotal = Math.max(0, Number(t.paid_money || 0)) + Math.max(0, Number(t.unpaid_money || 0));
   const paidPct = payTotal ? Math.max(0, Number(t.paid_money || 0)) / payTotal * 100 : 0;
-  const unpaidPct = payTotal ? 100 - paidPct : 0;
+  const okRate = t.count ? Number(t.ok_rate || 0) : 0;
+  const profitNeg = Number(t.profit || 0) < 0;
 
-  return `<div class="kpi-hero-grid">
-    <article class="kpi-card">
-      <div class="stat-label"><span>น้ำหนักอ้อยสุทธิ</span><svg class="ico" aria-hidden="true"><use href="#i-scale"/></svg></div>
-      <strong>${fmt(t.weight)} <em>ตัน</em></strong>
-      <small>เฉลี่ย ${fmt(t.avg_weight)} ตัน / บิล</small>
+  return `<div class="kpi-strip">
+    <article class="kpi-cell">
+      <div class="kpi-label">น้ำหนักอ้อยสุทธิ</div>
+      <div class="kpi-value">${fmt(t.weight)} <em>ตัน</em></div>
+      <div class="kpi-meta"><span class="trend-pill neutral">เฉลี่ย ${fmt(t.avg_weight)}</span><span>ตัน / บิล</span></div>
     </article>
-    <article class="kpi-card accent">
-      <div class="stat-label"><span>ยอดเงินจ่ายรวม</span><svg class="ico" aria-hidden="true"><use href="#i-wallet"/></svg></div>
-      <strong>${fmt(t.money)} <em>บาท</em></strong>
-      <small>ราคาเฉลี่ย ${fmt(t.avg_price)} บาท/ตัน</small>
+    <article class="kpi-cell">
+      <div class="kpi-label">ยอดเงินจ่ายรวม</div>
+      <div class="kpi-value">${fmt(t.money, 0)} <em>บ.</em></div>
+      <div class="kpi-meta"><span class="trend-pill neutral">${fmt(t.avg_price)}</span><span>บาท / ตัน</span></div>
     </article>
-    <article class="kpi-card accent ${t.profit < 0 ? 'loss-card' : ''}">
-      <div class="stat-label"><span>กำไร / ขาดทุนสุทธิ</span><svg class="ico" aria-hidden="true"><use href="#i-receipt"/></svg></div>
-      <strong>${t.profit < 0 ? '−' : ''}${fmt(Math.abs(t.profit))} <em>บาท</em></strong>
-      <small>เฉพาะบิล OK ที่ตั้งราคาแล้ว</small>
+    <article class="kpi-cell">
+      <div class="kpi-label">กำไร / ขาดทุนสุทธิ</div>
+      <div class="kpi-value ${profitNeg ? 'is-neg' : ''}">${profitNeg ? '−' : ''}${fmt(Math.abs(t.profit), 0)} <em>บ.</em></div>
+      <div class="kpi-meta"><span class="trend-pill ${profitNeg ? 'down' : 'up'}">${profitNeg ? '↘ ขาดทุน' : '↗ กำไร'}</span><span>จากบิล OK</span></div>
     </article>
-    <article class="kpi-card">
-      <div class="stat-label"><span>จำนวนบิล / สถานะ OK</span><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg></div>
-      <strong>${fmt(t.count, 0)} <em>บิล</em></strong>
-      <small>OK ${t.count ? fmt(t.ok_rate, 1) + '%' : '—'} (${fmt(t.ok, 0)} บิล) • CCS ${fmt(t.avg_ccs)}</small>
+    <article class="kpi-cell">
+      <div class="kpi-label">จำนวนบิล / OK</div>
+      <div class="kpi-value">${fmt(t.count, 0)} <em>บิล</em></div>
+      <div class="kpi-meta"><span class="trend-pill ${okRate >= 90 ? 'up' : okRate > 0 ? 'warn' : 'neutral'}">↗ ${t.count ? fmt(okRate, 1) + '%' : '—'}</span><span>OK ${fmt(t.ok, 0)} บิล</span></div>
     </article>
-  </div>
-  <div class="kpi-breakdown-grid">
-    <article class="summary-card">
-      <div class="summary-card-head"><h3>โครงสร้างกำไร / ขาดทุนและคุณภาพ</h3><span>ราคาเฉลี่ย ${fmt(t.avg_price)} บ./ตัน</span></div>
-      <div class="stacked-bar" aria-hidden="true"><span class="stacked-seg seg-ok" style="width:${profitPct}%"></span><span class="stacked-seg seg-loss" style="width:${lossPct}%"></span></div>
-      <div class="metric-grid">
-        <div class="metric-item"><span>กำไรรวม (บิลกำไร)</span><strong class="pos">${fmt(t.profit_positive)} บ.</strong></div>
-        <div class="metric-item"><span>ขาดทุนรวม (บิลขาดทุน)</span><strong class="neg">${fmt(t.loss)} บ.</strong></div>
-        <div class="metric-item"><span>CCS เฉลี่ยถ่วงน้ำหนัก</span><strong>${fmt(t.avg_ccs)} CCS</strong></div>
-        <div class="metric-item"><span>รอตั้งราคา</span><strong>${fmt(t.unpriced, 0)} บิล (${fmt(t.pending_weight)} ตัน)</strong></div>
-      </div>
-    </article>
-    <article class="summary-card">
-      <div class="summary-card-head"><h3>สถานะการจ่ายเงินและส่วนต่าง</h3><span>จ่ายแล้ว ${payTotal ? fmt(paidPct, 1) + '%' : '—'}</span></div>
-      <div class="stacked-bar" aria-hidden="true"><span class="stacked-seg seg-paid" style="width:${paidPct}%"></span><span class="stacked-seg seg-unpaid" style="width:${unpaidPct}%"></span></div>
-      <div class="metric-grid">
-        <div class="metric-item"><span>ยอดจ่ายจริง</span><strong class="pos">${fmt(t.paid_money)} บ.</strong></div>
-        <div class="metric-item"><span>ยอดค้างจ่าย</span><strong>${fmt(t.unpaid_money)} บ.</strong></div>
-        <div class="metric-item"><span>คำนวณล่าสุด (บิลจ่ายแล้ว)</span><strong>${fmt(t.paid_latest)} บ.</strong></div>
-        <div class="metric-item"><span>ส่วนต่างหลังจ่าย</span><strong class="${t.payment_difference ? 'neg' : ''}">${fmt(t.payment_difference)} บ.</strong></div>
-      </div>
+    <article class="kpi-cell">
+      <div class="kpi-label">CCS เฉลี่ย</div>
+      <div class="kpi-value">${fmt(t.avg_ccs)} <em>CCS</em></div>
+      <div class="kpi-meta"><span class="trend-pill ${paidPct >= 80 ? 'up' : 'neutral'}">จ่ายแล้ว ${payTotal ? fmt(paidPct, 1) + '%' : '—'}</span><span>รอราคา ${fmt(t.unpriced, 0)}</span></div>
     </article>
   </div>`;
 }
 
+function renderDashboardPaymentSummary(t) {
+  const payTotal = Math.max(0, Number(t.paid_money || 0)) + Math.max(0, Number(t.unpaid_money || 0));
+  const paidPct = payTotal ? Math.max(0, Number(t.paid_money || 0)) / payTotal * 100 : 0;
+  const unpaidPct = payTotal ? 100 - paidPct : 0;
+  return `<div class="compact-summary">
+    <div class="compact-summary-head">
+      <span>ความคืบหน้าการจ่ายเงิน</span>
+      <strong>${payTotal ? fmt(paidPct, 1) + '%' : '—'}</strong>
+    </div>
+    <div class="stacked-bar" aria-hidden="true">
+      <span class="stacked-seg seg-paid" style="width:${paidPct}%"></span>
+      <span class="stacked-seg seg-unpaid" style="width:${unpaidPct}%"></span>
+    </div>
+    <div class="compact-metrics">
+      <div><span>จ่ายจริง</span><strong class="pos">${fmt(t.paid_money, 0)} บ.</strong></div>
+      <div><span>ค้างจ่าย</span><strong>${fmt(t.unpaid_money, 0)} บ.</strong></div>
+      <div><span>กำไรรวม</span><strong class="pos">${fmt(t.profit_positive, 0)} บ.</strong></div>
+      <div><span>ขาดทุนรวม</span><strong class="${t.loss ? 'neg' : ''}">${fmt(t.loss, 0)} บ.</strong></div>
+    </div>
+  </div>`;
+}
+
 function renderDashboardSkeleton() {
-  $('dash-kpis').innerHTML = `<div class="kpi-hero-grid">${'<div class="skeleton skeleton-card"></div>'.repeat(4)}</div>` +
-    `<div class="kpi-breakdown-grid">${'<div class="skeleton skeleton-card"></div>'.repeat(2)}</div>`;
+  $('dash-kpis').innerHTML = `<div class="kpi-strip">${'<div class="kpi-cell"><div class="skeleton skeleton-line"></div><div class="skeleton skeleton-line" style="height:28px"></div></div>'.repeat(5)}</div>`;
 }
 
 async function loadDashboard() {
@@ -406,25 +468,27 @@ async function loadDashboard() {
     options('dash-station', data.available_stations, 'ทุกสถานี');
     options('dash-grade', data.available_grades, 'ทุกเกรด');
     const t = data.totals;
-    $('dash-context').textContent = `สรุปจาก ${fmt(t.count, 0)} / ${fmt(data.bounds.total, 0)} บิล • ${stationText(filters.station)} • ${filters.start ? dateLabel(filters.start) : 'ตั้งแต่เริ่มต้น'} ถึง ${filters.end ? dateLabel(filters.end) : 'ล่าสุด'} • ${filters.status || 'ทุกสถานะ'} • ${filters.grade ? 'เกรด ' + filters.grade : 'ทุกเกรด'}`;
+    $('dash-context').textContent = `สรุปจาก ${fmt(t.count, 0)} / ${fmt(data.bounds.total, 0)} บิล • ${stationText('dash-station')} • ${filters.start ? dateLabel(filters.start) : 'ตั้งแต่เริ่มต้น'} ถึง ${filters.end ? dateLabel(filters.end) : 'ล่าสุด'} • ${filters.status || 'ทุกสถานะ'} • ${filters.grade ? 'เกรด ' + filters.grade : 'ทุกเกรด'}`;
     $('dash-kpis').innerHTML = renderDashboardKpis(t);
+    const paySum = $('dash-payment-summary');
+    if (paySum) paySum.innerHTML = renderDashboardPaymentSummary(t);
     updateTrend(data.daily, filters);
     $('dash-ranking').innerHTML = bars(data.stations.slice(0, 10), 'station', 'weight', 'ตัน');
     $('dash-quality').innerHTML =
-      `<button type="button" class="quality-row clickable" data-issue="not_found"><span>บิลไม่พบข้อมูล <small>กดเพื่อดูรายการ</small></span><strong class="${t.not_found ? 'danger-num' : ''}">${fmt(t.not_found, 0)} บิล ›</strong></button>` +
-      `<button type="button" class="quality-row clickable" data-issue="unpriced"><span>บิลรอตรวจราคา <small>กดเพื่อดูรายการ</small></span><strong class="${t.unpriced ? 'attention' : ''}">${fmt(t.unpriced, 0)} บิล ›</strong></button>` +
-      `<button type="button" class="quality-row clickable" data-issue="pending"><span>บิลรอตรวจ <small>กดเพื่อดูรายการ</small></span><strong class="${t.pending ? 'attention' : ''}">${fmt(t.pending, 0)} บิล ›</strong></button>` +
-      `<button type="button" class="quality-row clickable" data-issue="payment_review"><span>บิลรอยืนยันยอดเดิม <small>กดเพื่อดูรายการ</small></span><strong class="${t.payment_review ? 'attention' : ''}">${fmt(t.payment_review, 0)} บิล ›</strong></button>` +
-      `<div class="quality-row"><span>วันที่บิลอ่านไม่ได้ / ไม่ระบุ</span><strong>${fmt(t.undated, 0)} บิล</strong></div>` +
-      `<div class="quality-row"><span>ค่าน้ำมันรวม</span><strong>${fmt(t.oil)} บาท</strong></div>` +
-      `<div class="quality-row"><span>ปริมาณน้ำมันรวม</span><strong>${fmt(t.liters)} ลิตร</strong></div>`;
+      `<button type="button" class="quality-row clickable" data-issue="not_found"><span>บิลไม่พบข้อมูล</span><strong class="q-pill ${t.not_found ? 'danger-num' : ''}">${fmt(t.not_found, 0)} บิล ›</strong></button>` +
+      `<button type="button" class="quality-row clickable" data-issue="unpriced"><span>บิลรอตรวจราคา</span><strong class="q-pill ${t.unpriced ? 'attention' : ''}">${fmt(t.unpriced, 0)} บิล ›</strong></button>` +
+      `<button type="button" class="quality-row clickable" data-issue="pending"><span>บิลรอตรวจ</span><strong class="q-pill ${t.pending ? 'attention' : ''}">${fmt(t.pending, 0)} บิล ›</strong></button>` +
+      `<button type="button" class="quality-row clickable" data-issue="payment_review"><span>บิลรอยืนยันยอดเดิม</span><strong class="q-pill ${t.payment_review ? 'attention' : ''}">${fmt(t.payment_review, 0)} บิล ›</strong></button>` +
+      `<div class="quality-row"><span>ส่วนต่างหลังจ่าย / วันที่อ่านไม่ได้</span><strong>${fmt(t.payment_difference, 0)} บ. • ${fmt(t.undated, 0)} บิล</strong></div>` +
+      `<div class="quality-row"><span>น้ำมันรวม</span><strong>${fmt(t.oil, 0)} บ. (${fmt(t.liters, 0)} ล.)</strong></div>`;
     $('dash-grades').innerHTML = renderGrades(data.grades);
-    $('dash-station-rows').innerHTML = data.stations.map(s =>
-      `<tr><td><button type="button" class="station-link" data-dash-station="${esc(s.station)}">${esc(s.station)}</button></td>` +
+    $('dash-station-rows').innerHTML = data.stations.map((s, idx) =>
+      `<tr><td class="row-no">#${idx + 1}</td>` +
+      `<td><button type="button" class="station-link" data-dash-station="${esc(s.station)}">${esc(s.station)}</button></td>` +
       `<td class="num">${fmt(s.count, 0)}</td><td class="num">${fmt(s.weight)}</td><td class="num">${fmt(s.avg_ccs)}</td>` +
-      `<td class="num">${fmt(s.oil)}</td><td class="num amount">${fmt(s.money)}</td><td class="num">${profitCell(s.profit)}</td>` +
-      `<td class="num">${fmt(s.ok * 100 / s.count, 1)}%</td></tr>`
-    ).join('') || '<tr><td colspan="8" class="chart-empty">ไม่มีข้อมูลที่ตรงกับตัวกรอง</td></tr>';
+      `<td class="num">${fmt(s.oil, 0)}</td><td class="num amount">${fmt(s.money, 0)}</td><td class="num">${profitCell(s.profit)}</td>` +
+      `<td class="num">${miniSparkBars(s.count ? s.ok * 100 / s.count : 0, 'ok')}</td></tr>`
+    ).join('') || '<tr><td colspan="9" class="chart-empty">ไม่มีข้อมูลที่ตรงกับตัวกรอง</td></tr>';
   } catch (error) {
     if (version === dashboardVersion) {
       $('dash-context').innerHTML = `<div class="error-banner" style="width:100%;margin:0"><span>โหลด Dashboard ไม่สำเร็จ: ${esc(error.message)}</span><button type="button" class="button secondary" id="dash-retry">ลองใหม่</button></div>`;
@@ -483,59 +547,60 @@ let officePage = 1, officeVersion = 0, officeTimer;
 const pct = (part, whole) => whole ? part * 100 / whole : 0;
 
 function renderOfficeKpis(t) {
+  const came = t.received + t.paid;
+  const camePct = pct(came, t.count);
+  return `<div class="kpi-strip">
+    <article class="kpi-cell">
+      <div class="kpi-label">บิลจากโรงงาน</div>
+      <div class="kpi-value">${fmt(t.count, 0)} <em>บิล</em></div>
+      <div class="kpi-meta"><span class="trend-pill neutral">${fmt(t.stations, 0)} สถานี</span><span>${t.first_date ? dateLabel(t.last_date) : 'ไม่มีวันที่'}</span></div>
+    </article>
+    <article class="kpi-cell">
+      <div class="kpi-label">น้ำหนักอ้อยสุทธิ</div>
+      <div class="kpi-value">${fmt(t.weight)} <em>ตัน</em></div>
+      <div class="kpi-meta"><span class="trend-pill neutral">เฉลี่ย ${fmt(t.avg_weight)}</span><span>ตัน / บิล</span></div>
+    </article>
+    <article class="kpi-cell">
+      <div class="kpi-label">CCS เฉลี่ย</div>
+      <div class="kpi-value">${fmt(t.avg_ccs)} <em>CCS</em></div>
+      <div class="kpi-meta"><span class="trend-pill ${t.no_ccs ? 'warn' : 'up'}">ไม่มี CCS ${fmt(t.no_ccs, 0)}</span><span>ถ่วงตามน้ำหนัก</span></div>
+    </article>
+    <article class="kpi-cell">
+      <div class="kpi-label">ยังไม่มาเบิก</div>
+      <div class="kpi-value ${t.waiting ? 'is-neg' : ''}">${fmt(t.waiting, 0)} <em>บิล</em></div>
+      <div class="kpi-meta"><span class="trend-pill ${t.overdue ? 'down' : 'neutral'}">เกิน 3 วัน ${fmt(t.overdue, 0)}</span><span>${fmt(t.waiting_weight, 1)} ตัน</span></div>
+    </article>
+    <article class="kpi-cell">
+      <div class="kpi-label">ค่าน้ำมันรวม</div>
+      <div class="kpi-value">${fmt(t.oil, 0)} <em>บ.</em></div>
+      <div class="kpi-meta"><span class="trend-pill up">มาเบิก ${t.count ? fmt(camePct, 1) + '%' : '—'}</span><span>${fmt(t.liters, 0)} ลิตร</span></div>
+    </article>
+  </div>`;
+}
+
+function renderOfficeClaimSummary(t) {
   const came = t.received + t.paid, cameWeight = t.received_weight + t.paid_weight;
   const share = [['seg-unpaid', t.waiting], ['seg-received', t.received], ['seg-paid', t.paid]]
     .map(([cls, n]) => `<span class="stacked-seg ${cls}" style="width:${pct(n, t.count)}%"></span>`).join('');
-  return `<div class="kpi-hero-grid">
-    <article class="kpi-card">
-      <div class="stat-label"><span>บิลจากโรงงาน</span><svg class="ico" aria-hidden="true"><use href="#i-receipt"/></svg></div>
-      <strong>${fmt(t.count, 0)} <em>บิล</em></strong>
-      <small>${fmt(t.stations, 0)} สถานี • ${t.first_date ? dateLabel(t.first_date) + ' – ' + dateLabel(t.last_date) : 'ยังไม่มีวันที่'}</small>
-    </article>
-    <article class="kpi-card accent">
-      <div class="stat-label"><span>น้ำหนักอ้อยสุทธิ</span><svg class="ico" aria-hidden="true"><use href="#i-scale"/></svg></div>
-      <strong>${fmt(t.weight)} <em>ตัน</em></strong>
-      <small>เฉลี่ย ${fmt(t.avg_weight)} ตัน / บิล</small>
-    </article>
-    <article class="kpi-card">
-      <div class="stat-label"><span>CCS เฉลี่ย</span><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg></div>
-      <strong>${fmt(t.avg_ccs)} <em>CCS</em></strong>
-      <small>ถ่วงตามน้ำหนัก • ยังไม่มี CCS ${fmt(t.no_ccs, 0)} บิล</small>
-    </article>
-    <article class="kpi-card ${t.waiting ? 'loss-card' : ''}">
-      <div class="stat-label"><span>ยังไม่มาเบิก</span><svg class="ico" aria-hidden="true"><use href="#i-alert"/></svg></div>
-      <strong>${fmt(t.waiting, 0)} <em>บิล</em></strong>
-      <small>${fmt(t.waiting_weight)} ตัน • ค้างเกิน 3 วัน ${fmt(t.overdue, 0)} บิล</small>
-    </article>
-  </div>
-  <div class="kpi-breakdown-grid">
-    <article class="summary-card">
-      <div class="summary-card-head"><h3>ความคืบหน้าการมาเบิกเงิน</h3><span>มาเบิกแล้ว ${t.count ? fmt(pct(came, t.count), 1) + '%' : '—'}</span></div>
-      <div class="stacked-bar" aria-hidden="true">${share}</div>
-      <div class="metric-grid">
-        <div class="metric-item"><span><span class="grade-dot" style="background:#e09f24"></span>ยังไม่มาเบิก</span><strong>${fmt(t.waiting, 0)} บิล • ${fmt(t.waiting_weight)} ตัน</strong></div>
-        <div class="metric-item"><span><span class="grade-dot" style="background:#3f7fbf"></span>มาเบิกแล้ว (ยังไม่จ่าย)</span><strong>${fmt(t.received, 0)} บิล • ${fmt(t.received_weight)} ตัน</strong></div>
-        <div class="metric-item"><span><span class="grade-dot" style="background:#266033"></span>จ่ายแล้ว</span><strong class="pos">${fmt(t.paid, 0)} บิล • ${fmt(t.paid_weight)} ตัน</strong></div>
-        <div class="metric-item"><span>รวมมาเบิกแล้ว</span><strong>${fmt(came, 0)} บิล • ${fmt(cameWeight)} ตัน</strong></div>
-      </div>
-    </article>
-    <article class="summary-card">
-      <div class="summary-card-head"><h3>ค่าน้ำมันตามบิลโรงงาน</h3><span>${fmt(t.oil_bills, 0)} บิลมีน้ำมัน</span></div>
-      <div class="stacked-bar" aria-hidden="true"><span class="stacked-seg seg-pending" style="width:${pct(t.oil_bills, t.count)}%"></span></div>
-      <div class="metric-grid">
-        <div class="metric-item"><span>ค่าน้ำมันรวม</span><strong>${fmt(t.oil)} บ.</strong></div>
-        <div class="metric-item"><span>ปริมาณน้ำมันรวม</span><strong>${fmt(t.liters)} ลิตร</strong></div>
-        <div class="metric-item"><span>ราคาเฉลี่ย</span><strong>${t.liters ? fmt(t.oil / t.liters) : '—'} บ./ลิตร</strong></div>
-        <div class="metric-item"><span>น้ำมันต่อตันอ้อย</span><strong>${t.weight ? fmt(t.oil / t.weight) : '—'} บ./ตัน</strong></div>
-      </div>
-    </article>
+  return `<div class="compact-summary">
+    <div class="compact-summary-head">
+      <span>ความคืบหน้าการมาเบิกเงิน</span>
+      <strong>${t.count ? fmt(pct(came, t.count), 1) + '%' : '—'}</strong>
+    </div>
+    <div class="stacked-bar" aria-hidden="true">${share}</div>
+    <div class="compact-metrics">
+      <div><span>ยังไม่มาเบิก</span><strong>${fmt(t.waiting, 0)} บิล</strong></div>
+      <div><span>มาเบิก (ยังไม่จ่าย)</span><strong>${fmt(t.received, 0)} บิล</strong></div>
+      <div><span>จ่ายแล้ว</span><strong class="pos">${fmt(t.paid, 0)} บิล</strong></div>
+      <div><span>รวมมาเบิก</span><strong>${fmt(cameWeight, 1)} ตัน</strong></div>
+    </div>
   </div>`;
 }
 
 function officeQuality(t) {
   const row = (issue, label, value, tone) =>
-    `<button type="button" class="quality-row clickable" data-office-issue="${issue}"><span>${label} <small>กดเพื่อดูรายการ</small></span>` +
-    `<strong class="${value ? tone : ''}">${fmt(value, 0)} บิล ›</strong></button>`;
+    `<button type="button" class="quality-row clickable" data-office-issue="${issue}"><span>${label}</span>` +
+    `<strong class="q-pill ${value ? tone : ''}">${fmt(value, 0)} บิล ›</strong></button>`;
   return row('overdue', 'ค้างเบิกเกิน 3 วัน', t.overdue, 'danger-num') +
     row('no_ccs', 'ยังไม่มีค่า CCS', t.no_ccs, 'attention') +
     row('no_plate', 'ไม่มีทะเบียนรถ', t.no_plate, 'attention') +
@@ -556,22 +621,25 @@ async function loadOffice() {
     options('office-station', data.available_stations, 'ทุกสถานี');
     options('office-grade', data.available_grades, 'ทุกเกรด');
     const t = data.totals;
-    const active = [filters.station && stationText(filters.station), filters.start && 'ตั้งแต่ ' + dateLabel(filters.start), filters.end && 'ถึง ' + dateLabel(filters.end),
+    const active = [filters.station && stationText('office-station'), filters.start && 'ตั้งแต่ ' + dateLabel(filters.start), filters.end && 'ถึง ' + dateLabel(filters.end),
       filters.state && OFFICE_STATES[filters.state], filters.grade && 'เกรด ' + filters.grade,
       filters.issue && $('office-issue').selectedOptions[0].text, filters.search && `ค้นหา "${filters.search}"`].filter(Boolean);
     $('office-context').textContent = `แสดง ${fmt(t.count, 0)} จาก ${fmt(data.bounds.total, 0)} บิล • ${active.join(' • ') || 'ไม่มีตัวกรอง'}` +
       (data.office ? ` • ข้อมูลอัปเดตล่าสุด ${stamp(data.office.sent_at)}` : '');
     $('office-kpis').innerHTML = renderOfficeKpis(t);
+    const claimSum = $('office-claim-summary');
+    if (claimSum) claimSum.innerHTML = renderOfficeClaimSummary(t);
     window.updateOfficeTrend(data.daily);
     $('office-ranking').innerHTML = bars(data.stations.slice(0, 10), 'station', 'weight', 'ตัน');
     $('office-quality').innerHTML = officeQuality(t);
     $('office-grades').innerHTML = renderGrades(data.grades);
-    $('office-station-rows').innerHTML = data.stations.map(s =>
-      `<tr><td><button type="button" class="station-link" data-office-station="${esc(s.station)}">${esc(s.station)}</button></td>` +
+    $('office-station-rows').innerHTML = data.stations.map((s, idx) =>
+      `<tr><td class="row-no">#${idx + 1}</td>` +
+      `<td><button type="button" class="station-link" data-office-station="${esc(s.station)}">${esc(s.station)}</button></td>` +
       `<td class="num">${fmt(s.count, 0)}</td><td class="num">${fmt(s.weight)}</td><td class="num">${fmt(s.avg_ccs)}</td>` +
-      `<td class="num">${fmt(s.oil)}</td><td class="num">${fmt(s.waiting, 0)}</td><td class="num">${fmt(s.received, 0)}</td>` +
-      `<td class="num">${fmt(s.paid, 0)}</td><td class="num">${fmt(pct(s.received + s.paid, s.count), 1)}%</td></tr>`
-    ).join('') || '<tr><td colspan="9" class="chart-empty">ไม่มีข้อมูลที่ตรงกับตัวกรอง</td></tr>';
+      `<td class="num">${fmt(s.oil, 0)}</td><td class="num">${fmt(s.waiting, 0)}</td><td class="num">${fmt(s.received, 0)}</td>` +
+      `<td class="num">${fmt(s.paid, 0)}</td><td class="num">${miniSparkBars(pct(s.received + s.paid, s.count), 'accent')}</td></tr>`
+    ).join('') || '<tr><td colspan="10" class="chart-empty">ไม่มีข้อมูลที่ตรงกับตัวกรอง</td></tr>';
     $('office-rows').innerHTML = data.rows.map(r => {
       const d = r.data, quota = typeof d[0] === 'number' ? String(Math.trunc(d[0])) : d[0];
       return `<tr><td><strong>${esc(r.bill)}</strong><small>${esc(quota ?? '')}</small></td>` +
@@ -619,11 +687,67 @@ $('office-quality').onclick = e => {
   if (button) setOfficeFilter('office-issue', button.dataset.officeIssue);
 };
 
+const MISSING_GROUPS = [
+  ['dropped', 'น่าจะตกหล่น', 'มีบิลเลขถัดไปยิงแล้ว แต่ใบเหล่านี้ยังไม่ได้ยิง'],
+  ['other', 'โควตาที่ไม่เคยยิงในสถานีนี้', 'ตรวจก่อนว่าเป็นบิลของเราหรือไม่'],
+  ['pending', 'น่าจะยังยิงไม่ถึง', 'เลขบิลอยู่ถัดจากใบล่าสุดที่ยิงของสถานี'],
+];
+const billRow = (r, extra = '') => `<tr><td><strong>${esc(r.bill)}</strong></td><td>${esc(r.station)}</td>` +
+  `<td>${r.bill_date ? dateLabel(r.bill_date) : '—'}</td><td>${esc(r.quota)}</td><td class="num">${fmt(r.weight, 3)}</td>${extra}</tr>`;
+const billTable = (rows, extra = '') => `<div class="table-wrap"><table><thead><tr><th>เลขที่บิล</th><th>สถานี</th><th>วันที่</th>` +
+  `<th>โควตา</th><th class="num">น้ำหนัก (ตัน)</th>${extra}</tr></thead><tbody>${rows}</tbody></table></div>`;
+
+function renderMissing(d) {
+  const metric = (label, value, cls = '') => `<div class="metric-item"><span>${label}</span><strong class="${cls}">${value}</strong></div>`;
+  const signed = n => (n > 0 ? '+' : n < 0 ? '−' : '') + fmt(Math.abs(n), 3) + ' ตัน';
+  const g = d.groups, compared = d.hand !== null;
+  let html = '<div class="metric-grid">' + metric('ยอดในโปรแกรม', `${fmt(d.system.weight, 3)} ตัน • ${fmt(d.system.count, 0)} บิล`);
+  if (compared) html += metric('ยอดคิดมือ', fmt(d.hand, 3) + ' ตัน') +
+    metric('ส่วนต่าง (คิดมือ − โปรแกรม)', signed(d.diff), Math.abs(d.diff) > 0.01 ? 'neg' : 'pos');
+  html += metric('น่าจะตกหล่น', `${fmt(g.dropped.weight, 3)} ตัน • ${fmt(g.dropped.count, 0)} บิล`);
+  if (compared && d.diff > 0.01) html += metric('ส่วนต่างที่เหลือถ้ายิงบิลตกหล่นครบ', signed(d.remaining));
+  html += '</div>';
+  if (d.matches.length) html += '<h3>บิลที่น้ำหนักตรงกับส่วนต่าง</h3><p class="muted">อาจตรงกันโดยบังเอิญ ใช้เป็นจุดเริ่มตรวจเท่านั้น ใบที่ยิงแล้วอาจถูกบวกซ้ำหรือบวกขาดในยอดคิดมือ</p>' +
+    billTable(d.matches.map(r => billRow(r, `<td>${r.received ? 'ยิงแล้ว' : 'ยังไม่ได้ยิง'}</td>`)).join(''), '<th>สถานะ</th>');
+  for (const [key, title, note] of MISSING_GROUPS) {
+    if (!g[key].count) continue;
+    html += `<details ${key === 'dropped' ? 'open' : ''}><summary><strong>${title}</strong> ${fmt(g[key].count, 0)} บิล • ${fmt(g[key].weight, 3)} ตัน</summary>` +
+      `<p class="muted">${note}</p>${billTable(g[key].rows.map(r => billRow(r)).join(''))}</details>`;
+  }
+  if (g.unused.count) html += `<p class="muted">ไม่นับบิลของสถานีที่ไม่เคยยิงเลย ${fmt(g.unused.count, 0)} บิล (${fmt(g.unused.weight, 3)} ตัน)</p>`;
+  return html;
+}
+
+let missingReady = false;
+async function loadMissing() {
+  $('missing-submit').disabled = true;
+  $('missing-result').innerHTML = '<div class="skeleton skeleton-line"></div>';
+  try {
+    const d = await api('/api/missing-bills?' + new URLSearchParams({ station: stationFilter('missing-station'), hand: $('missing-hand').value }));
+    options('missing-station', d.stations, 'ทุกสถานี');
+    $('missing-result').innerHTML = renderMissing(d);
+    labelTableRows();
+  } catch (error) {
+    $('missing-result').innerHTML = `<div class="error-banner">${esc(error.message)}</div>`;
+  } finally { $('missing-submit').disabled = false; }
+}
+$('missing-open').onclick = $('dash-missing-open').onclick = async () => {
+  $('missing-dialog').showModal();
+  await loadMissing();
+  if (missingReady || !stationOptions($('missing-station')).length) return;
+  // First open: start with every station ticked and the factory left out, since its total is kept separately.
+  missingReady = true;
+  for (const o of stationOptions($('missing-station'))) o.selected = true;
+  syncCombo('missing-station');
+  loadMissing();
+};
+$('missing-form').onsubmit = e => { e.preventDefault(); loadMissing(); };
+
 document.addEventListener('keydown', e => {
   if (e.key === 'F2' && !viewOnly && currentView !== 'entries') { setView('entries'); $('barcode').focus(); }
 });
 
-for (const id of ['dash-station', 'dash-status', 'dash-grade', 'sort', 'trend-range', 'office-station', 'office-state', 'office-grade', 'office-issue', 'office-trend-range']) enhanceSelect(id);
+for (const id of ['dash-station', 'dash-status', 'dash-grade', 'sort', 'trend-range', 'office-station', 'office-state', 'office-grade', 'office-issue', 'office-trend-range', 'missing-station']) enhanceSelect(id);
 for (const id of ['dash-start', 'dash-end', 'office-start', 'office-end']) enhanceDate(id);
 setView('dashboard');
 loadDashboard();

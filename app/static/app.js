@@ -68,6 +68,8 @@ function syncFailedBadge(count) {
     const el = $(id);
     if (el) { el.textContent = fmt(n, 0); el.hidden = n <= 0; }
   }
+  const dot = $('header-alert-dot');
+  if (dot) dot.hidden = n <= 0;
 }
 
 async function api(url, data) {
@@ -99,6 +101,15 @@ async function refresh() {
   $('total-weight').innerHTML = fmt(state.totals.weight) + ' <em>ตัน</em>';
   $('total-money').innerHTML = fmt(state.totals.money) + ' <em>บาท</em>';
   $('station-count').textContent = state.stations.length;
+  const headerStationBadge = $('header-station-badge');
+  if (headerStationBadge) {
+    headerStationBadge.textContent = state.stations.length;
+    headerStationBadge.hidden = !state.stations.length;
+  }
+  const entriesStationLabel = $('entries-station-label');
+  if (entriesStationLabel) entriesStationLabel.textContent = station || 'ทุกสถานี';
+  const drawerAll = $('drawer-all-stations');
+  if (drawerAll) drawerAll.classList.toggle('active', !station);
   syncFailedBadge(state.failed_count);
   $('list-title').textContent = station || 'รายการทั้งหมด';
   $('subtitle').textContent = station;

@@ -55,9 +55,9 @@ pub fn cell_to_json(cell: &Data) -> Value {
     }
 }
 
-/// One bound value holding one or more station names separated by newlines.
+/// One bound value holding one or more station names or leading station codes, separated by newlines.
 pub const STATION_SQL: &str =
-    "instr(char(10)||?||char(10),char(10)||station||char(10))>0";
+    "EXISTS(SELECT 1 FROM (SELECT char(10)||?||char(10) picked) WHERE instr(picked,char(10)||station||char(10))>0 OR (station GLOB '[0-9]*' AND instr(picked,char(10)||substr(station,1,instr(station||' ',' ')-1)||char(10))>0))";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EntryRow {
