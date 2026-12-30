@@ -13,6 +13,7 @@ $('brake').addEventListener('change', () => {
 const fmt = (n, d = 2) => Number(n || 0).toLocaleString('th-TH', { minimumFractionDigits: d, maximumFractionDigits: d });
 const fmtAmount = value => value == null ? '—' : fmt(value);
 const stamp = value => value ? isoToDisplay(value.slice(0, 10)) + ' ' + value.slice(11, 16) : '—';
+const localStamp = utc => new Date(utc.replace(' ', 'T') + 'Z').toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' });
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 function statusBadge(text) {
@@ -40,7 +41,6 @@ function toast(text, type = 'info') {
 
 function confirmDialog({ title = 'ยืนยันการทำรายการ', body = '', confirmText = 'ยืนยัน', danger = false }) {
   const dialog = $('confirm-dialog');
-  if (!dialog || !dialog.showModal) return Promise.resolve(window.confirm(body));
   $('confirm-title').textContent = title;
   $('confirm-body').textContent = body;
   const ok = $('confirm-ok'), cancel = $('confirm-cancel'), closeBtn = $('confirm-close');
@@ -293,8 +293,11 @@ document.querySelectorAll('.close-dialog').forEach(b => {
 $('import-dialog').addEventListener('cancel', event => { if (importBusy) event.preventDefault(); });
 for (const id of ['excel-file', 'office-sent-at']) $(id).addEventListener('input', resetImportPreview);
 
+$('excel-file').addEventListener('change', e => { $('excel-file-name').textContent = e.target.files[0]?.name || 'เลือกหรือลากไฟล์มาวาง'; });
+
 function lockImport(locked) {
   importBusy = locked;
+  $('import-form').inert = locked;
   for (const id of ['excel-file', 'office-sent-at', 'import-submit', 'import-confirm', 'import-prev', 'import-next']) $(id).disabled = locked;
   $('import-counts').querySelectorAll('button').forEach(button => { button.disabled = locked; });
   if (!locked && importDraft) {

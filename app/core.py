@@ -8,7 +8,7 @@ from pathlib import Path
 from datetime import date, datetime
 from functools import lru_cache
 import openpyxl
-from .purchase import PurchaseRates, normalize_bill, paper_time, plate_key
+from .purchase import PurchaseRates, normalize_bill, normalize_text, paper_time, plate_key
 
 MAP = [0, 2, 5, 6, 9, 10, 11, 12, 13]
 HEADERS = ['Quota No.', 'เลขที่บิลรับอ้อย', 'วันที่', 'เกรดอ้อย', 'น้ำหนักอ้อยสุทธิ', 'CCS', 'ทะเบียนรถบรรทุก', 'ราคาน้ำมันรวม', 'จำนวนน้ำมัน(ลิตร)']
@@ -127,6 +127,7 @@ class Store:
                 CREATE INDEX IF NOT EXISTS history_entry ON history(entry_id,id);
                 CREATE TABLE IF NOT EXISTS office_imports(id INTEGER PRIMARY KEY,revision TEXT NOT NULL UNIQUE,sha256 TEXT NOT NULL UNIQUE,name TEXT NOT NULL,sent_at TEXT NOT NULL,summary TEXT NOT NULL,created TEXT DEFAULT CURRENT_TIMESTAMP);
                 CREATE TABLE IF NOT EXISTS office_missing(bill TEXT PRIMARY KEY,station TEXT NOT NULL,data TEXT NOT NULL,revision TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS bill_states(bill TEXT PRIMARY KEY,state TEXT NOT NULL,reason TEXT NOT NULL);
                 CREATE INDEX IF NOT EXISTS entries_bill_key ON entries(UPPER(TRIM(bill)));
                 CREATE INDEX IF NOT EXISTS bills_bill_key ON bills(UPPER(TRIM(bill)));
             ''')
@@ -150,6 +151,8 @@ class Store:
                     DROP TABLE purchase_rates;
                     ALTER TABLE purchase_rates_v2 RENAME TO purchase_rates;
                 ''')
+            if 'edited_by' in {row['name'] for row in db.execute('PRAGMA table_info(bill_states)')}:
+                db.execute('ALTER TABLE bill_states RENAME COLUMN edited_by TO reason')
             columns = {row['name'] for row in db.execute('PRAGMA table_info(entries)')}
             for name, definition in [
                 ('paid', 'INTEGER NOT NULL DEFAULT 0'), ('paid_date', 'TEXT'),
@@ -469,6 +472,43 @@ class Store:
             owners = self.owner_map(db)
             return [self.entry_view(row, self.factory_rate(db, row['bill_date']), owners) for row in db.execute(query,args)]
 
+    # A hand-set state lives outside entries, because the sheet sync rewrites entries every minute.
+    # 'paid' only ever comes from a recorded payment, so it always has an amount behind it.
+    BILL_STATE_SQL = """CASE WHEN EXISTS(SELECT 1 FROM entries e WHERE UPPER(TRIM(e.bill))=UPPER(TRIM(b.bill)) AND e.paid=1) THEN 'paid'
+                     ELSE COALESCE((SELECT m.state FROM bill_states m WHERE m.bill=UPPER(TRIM(b.bill))),
+                         CASE WHEN EXISTS(SELECT 1 FROM entries e WHERE UPPER(TRIM(e.bill))=UPPER(TRIM(b.bill))) THEN 'received'
+                         ELSE 'waiting' END) END"""
+
+    def set_bill_state(self, bill, state, reason):
+        bill, reason = normalize_bill(bill), normalize_text(reason)
+        if state not in ('waiting', 'received', 'debt'):
+            raise ValueError('สถานะไม่ถูกต้อง')
+        if not reason or len(reason) > 200:
+            raise ValueError('กรุณาใส่เหตุผลที่แก้ (ไม่เกิน 200 ตัวอักษร)')
+        with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            def current():
+                return db.execute(f'SELECT {self.BILL_STATE_SQL} FROM bills b WHERE UPPER(TRIM(b.bill))=?', (bill,)).fetchone()
+            row = current()
+            if not row:
+                raise ValueError('ไม่พบข้อมูลบิลในฐานข้อมูล')
+            before = row[0]
+            if before == 'paid':
+                raise ValueError('บิลนี้จ่ายแล้ว ต้องยกเลิกการจ่ายในรายละเอียดบิลก่อน')
+            if before == state:
+                return
+            db.execute('DELETE FROM bill_states WHERE bill=?', (bill,))
+            # Matching the scans needs no override; keeping one would hide a later scan.
+            if current()[0] != state:
+                db.execute('INSERT INTO bill_states VALUES(?,?,?)', (bill, state, reason))
+            self.audit(db, None, 'bill_state', dict(bill=bill, state=before), dict(bill=bill, state=state, reason=reason))
+
+    def bill_state_history(self, bill):
+        with self.connect() as db:
+            return [dict(r) for r in db.execute(
+                "SELECT * FROM history WHERE action='bill_state' AND json_extract(after_data,'$.bill')=? ORDER BY id DESC",
+                (normalize_bill(bill),))]
+
     OFFICE_ISSUES = {
         'overdue': "state='waiting' AND bill_date<=date('now','+7 hours','-3 days')",
         'undated': 'bill_date IS NULL',
@@ -487,7 +527,7 @@ class Store:
                     raise ValueError('วันที่กรองข้อมูลไม่ถูกต้อง')
         if start and end and start > end:
             raise ValueError('วันเริ่มต้นต้องไม่เกินวันสิ้นสุด')
-        if state not in ('', 'waiting', 'received', 'paid'):
+        if state not in ('', 'waiting', 'received', 'debt', 'paid'):
             raise ValueError('สถานะไม่ถูกต้อง')
         if issue and issue not in self.OFFICE_ISSUES:
             raise ValueError('รายการตรวจสอบไม่ถูกต้อง')
@@ -503,7 +543,7 @@ class Store:
             where.append("(instr(LOWER(bill),LOWER(?))>0 OR instr(LOWER(COALESCE(plate,'')),LOWER(?))>0 OR instr(quota,?)>0)")
             args += [search] * 3
         # shortcut: computes bill_date for every bill per request; add a bills.bill_date column if it gets slow.
-        cte = """WITH base AS (SELECT b.bill,b.station,b.data,
+        cte = f"""WITH base AS (SELECT b.bill,b.station,b.data,
                 normalize_bill_date(json_extract(b.data,'$[2]')) bill_date,
                 CAST(COALESCE(json_extract(b.data,'$[0]'),'') AS TEXT) quota,
                 json_extract(b.data,'$[6]') plate,
@@ -513,14 +553,14 @@ class Store:
                 COALESCE(CAST(json_extract(b.data,'$[5]') AS REAL),0) ccs,
                 COALESCE(CAST(json_extract(b.data,'$[7]') AS REAL),0) oil,
                 COALESCE(CAST(json_extract(b.data,'$[8]') AS REAL),0) liters,
-                CASE WHEN EXISTS(SELECT 1 FROM entries e WHERE UPPER(TRIM(e.bill))=UPPER(TRIM(b.bill)) AND e.paid=1) THEN 'paid'
-                     WHEN EXISTS(SELECT 1 FROM entries e WHERE UPPER(TRIM(e.bill))=UPPER(TRIM(b.bill))) THEN 'received'
-                     ELSE 'waiting' END state
+                {self.BILL_STATE_SQL} state,
+                (SELECT m.reason FROM bill_states m WHERE m.bill=UPPER(TRIM(b.bill))) reason
             FROM bills b)"""
         aggregate = """COUNT(*) count,COALESCE(SUM(weight),0) weight,COALESCE(SUM(oil),0) oil,COALESCE(SUM(liters),0) liters,
             COALESCE(SUM(CASE WHEN ccs>0 THEN weight*ccs END)/NULLIF(SUM(CASE WHEN ccs>0 THEN weight END),0),0) avg_ccs,
             COALESCE(SUM(state='waiting'),0) waiting,COALESCE(SUM(CASE WHEN state='waiting' THEN weight END),0) waiting_weight,
             COALESCE(SUM(state='received'),0) received,COALESCE(SUM(CASE WHEN state='received' THEN weight END),0) received_weight,
+            COALESCE(SUM(state='debt'),0) debt,COALESCE(SUM(CASE WHEN state='debt' THEN weight END),0) debt_weight,
             COALESCE(SUM(state='paid'),0) paid,COALESCE(SUM(CASE WHEN state='paid' THEN weight END),0) paid_weight"""
         checks = ','.join(f'COALESCE(SUM({rule}),0) {name}' for name, rule in self.OFFICE_ISSUES.items())
         with self.connect() as db:
@@ -539,11 +579,11 @@ class Store:
                 "SELECT CASE grade WHEN '' THEN 'ไม่ระบุ' ELSE grade END grade,COUNT(*) count,SUM(weight) weight "
                 'FROM office_selected GROUP BY 1 ORDER BY weight DESC')]
             rows = []
-            for r in db.execute('SELECT bill,station,data,bill_date,state FROM office_selected '
+            for r in db.execute('SELECT bill,station,data,bill_date,state,reason FROM office_selected '
                                 "ORDER BY bill_date IS NULL,bill_date DESC,station,"
                                 "CAST(substr(bill,instr(bill,'/')+1) AS INTEGER) DESC LIMIT 100 OFFSET ?", ((page-1)*100,)):
                 rows.append(dict(bill=r['bill'], station=r['station'], bill_date=r['bill_date'],
-                                 state=r['state'], data=json.loads(r['data'])))
+                                 state=r['state'], reason=r['reason'], data=json.loads(r['data'])))
             available = [r[0] for r in db.execute('SELECT DISTINCT station FROM office_base ORDER BY 1')]
             available_grades = [r[0] for r in db.execute("SELECT DISTINCT grade FROM office_base WHERE grade!='' ORDER BY 1")]
             bounds = dict(db.execute('SELECT MIN(bill_date) start,MAX(bill_date) end,COUNT(*) total FROM office_base').fetchone())
@@ -559,7 +599,10 @@ class Store:
             raise ValueError('ยอดคิดมือต้องไม่ติดลบ')
         with self.connect() as db:
             bills = db.execute('SELECT bill,station,data FROM bills').fetchall()
-            entries = db.execute('SELECT bill,station,data FROM entries').fetchall()
+            # Bills marked by hand as claimed count like scanned ones.
+            entries = db.execute("""SELECT bill,station,data FROM entries UNION ALL
+                SELECT b.bill,b.station,b.data FROM bills b JOIN bill_states m ON m.bill=UPPER(TRIM(b.bill))
+                WHERE m.state!='waiting' AND NOT EXISTS(SELECT 1 FROM entries e WHERE UPPER(TRIM(e.bill))=m.bill)""").fetchall()
 
         def item(row):
             data, bill = json.loads(row['data']), normalize_bill(row['bill'])

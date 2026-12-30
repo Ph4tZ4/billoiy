@@ -1,8 +1,10 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
 
 from app.server import create_app
+from app.sheet_sync import sync_entries
 from tests.test_office_workflow import record, workbook
 
 
@@ -65,6 +67,34 @@ class OfficeBillsTest(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual([r['bill'] for r in response.json['rows']], ['TEST041/1'])
 
+    def test_manual_state(self):
+        client, headers = self.app.test_client(), {'X-App-Token': self.app.config['TOKEN']}
+        def put(bill, state, reason='หักหนี้'):
+            return client.post('/api/bill-state', json=dict(bill=bill, state=state, reason=reason), headers=headers).status_code
+        def states():
+            return {r['bill']: (r['state'], r['reason']) for r in self.store.office_bills()['rows']}
+
+        self.assertEqual(put('TEST042/3', 'debt'), 200)
+        totals = self.store.office_bills()['totals']
+        self.assertEqual((totals['waiting'], totals['received'], totals['debt'], totals['paid']), (0, 1, 1, 1))
+        self.assertEqual((totals['overdue'], totals['debt_weight']), (0, 10))
+        self.assertEqual([r['bill'] for r in self.store.office_bills(state='debt')['rows']], ['TEST042/3'])
+        self.assertEqual(self.store.missing_bills()['system']['count'], 3)  # counted as claimed
+
+        self.assertEqual(put('TEST041/1', 'waiting', 'ยิงผิด'), 200)  # overrides a scan
+        sync_entries(self.store, {}, 0)
+        self.assertEqual(states()['TEST041/1'], ('waiting', 'ยิงผิด'))
+        self.assertEqual(put('TEST041/1', 'received'), 200)  # back to what the scan says: no override left
+        self.assertEqual(put('TEST042/3', 'waiting'), 200)
+        self.store.scan('TEST042/3')
+        self.assertEqual(states(), {'TEST041/1': ('received', None), 'TEST041/2': ('paid', None), 'TEST042/3': ('received', None)})
+
+        for bad in [('TEST041/2', 'waiting'), ('TEST041/1', 'paid'), ('TEST041/1', 'debt', ' '), ('NOPE/1', 'debt')]:
+            self.assertEqual(put(*bad), 400, bad)
+        self.assertEqual(client.post('/api/bill-state', json=dict(bill='TEST041/1', state='debt', reason='x')).status_code, 403)
+        log = client.get('/api/bill-state?bill=TEST041/1').json['history']
+        self.assertEqual([json.loads(h['after_data']) for h in log],
+                         [dict(bill='TEST041/1', state='received', reason='หักหนี้'), dict(bill='TEST041/1', state='waiting', reason='ยิงผิด')])
 
     def test_missing_bills(self):
         temp = tempfile.TemporaryDirectory()

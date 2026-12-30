@@ -398,7 +398,7 @@
         </div>
       </section>
 
-      <p class="dash-definition">กำไร / ขาดทุน = ราคาโรงงานตามวันที่มีผล × น้ำหนัก − เงินจ่าย • เฉพาะบิลสถานะ OK ที่ตั้งราคาแล้ว • ราคาเฉลี่ย = รวม (น้ำหนัก × ราคา) ÷ น้ำหนักรวม • CCS เฉลี่ยถ่วงตามน้ำหนัก เฉพาะรายการที่ CCS มากกว่า 0 • KPI แสดงค่าจริงตามตัวกรอง • มาเบิกแล้ว (%) = บิลที่ยิงแล้ว (รวมจ่ายแล้ว) ÷ บิลทั้งหมดจากโรงงานของสถานี ไม่ขึ้นกับตัวกรองสถานะ</p>
+      <p class="dash-definition">กำไร / ขาดทุน = ราคาโรงงานตามวันที่มีผล × น้ำหนัก − เงินจ่าย • เฉพาะบิลสถานะ OK ที่ตั้งราคาแล้ว • ราคาเฉลี่ย = รวม (น้ำหนัก × ราคา) ÷ น้ำหนักรวม • CCS เฉลี่ยถ่วงตามน้ำหนัก เฉพาะรายการที่ CCS มากกว่า 0 • KPI แสดงค่าจริงตามตัวกรอง • มาเบิกแล้ว (%) = บิลที่มาเบิกแล้ว (รวมใช้หนี้และจ่ายแล้ว) ÷ บิลทั้งหมดจากโรงงานของสถานี ไม่ขึ้นกับตัวกรองสถานะ</p>
     </section>
 
     <section id="office-view" hidden>
@@ -432,6 +432,7 @@
             <option value="">ทุกสถานะ</option>
             <option value="waiting">ยังไม่มาเบิก</option>
             <option value="received">มาเบิกแล้ว (ยังไม่จ่าย)</option>
+            <option value="debt">นำไปใช้หนี้</option>
             <option value="paid">จ่ายแล้ว</option>
           </select>
         </label>
@@ -541,6 +542,7 @@
                 <th class="num">น้ำมัน (บาท)</th>
                 <th class="num">ยังไม่มาเบิก</th>
                 <th class="num">มาเบิกแล้ว</th>
+                <th class="num">ใช้หนี้</th>
                 <th class="num">จ่ายแล้ว</th>
                 <th class="num">มาเบิกแล้ว (%)</th>
               </tr>
@@ -554,7 +556,7 @@
         <div class="list-heading">
           <div>
             <h2>รายการบิล</h2>
-            <span>เรียงวันที่บิลล่าสุดก่อน • ใช้ตัวกรองด้านบน</span>
+            <span>เรียงวันที่บิลล่าสุดก่อน • ใช้ตัวกรองด้านบน • กดสถานะเพื่อแก้การมาเบิก</span>
           </div>
         </div>
         <div class="table-wrap">
@@ -583,7 +585,7 @@
           </nav>
         </footer>
       </section>
-      <p class="dash-definition">ยังไม่มาเบิก = บิลที่โรงงานออกแล้วแต่ยังไม่มีการยิงบิลในชีตสถานี • มาเบิกแล้ว = ยิงบิลแล้วแต่ยังไม่บันทึกจ่ายเงิน • CCS เฉลี่ยถ่วงตามน้ำหนัก เฉพาะบิลที่มี CCS</p>
+      <p class="dash-definition">ยังไม่มาเบิก = บิลที่โรงงานออกแล้วแต่ยังไม่มีการยิงบิลในชีตสถานี • มาเบิกแล้ว = ยิงบิลแล้วแต่ยังไม่บันทึกจ่ายเงิน • นำไปใช้หนี้ = นับรวมเป็นมาเบิกแล้ว • สถานะที่แก้เองใช้แทนสถานะจากการยิงบิล • CCS เฉลี่ยถ่วงตามน้ำหนัก เฉพาะบิลที่มี CCS</p>
     </section>
 
     <section id="operations-view" hidden>
@@ -654,10 +656,13 @@
       <p>เลือกไฟล์เต็มสะสมและระบุวันเวลาที่สำนักงานส่งไฟล์ใน LINE (เวลาไทย)</p>
       <div class="workflow-fields">
         <label>ไฟล์ Excel (.xlsx)
-          <input id="excel-file" name="file" type="file" accept=".xlsx" required>
+          <span class="file-picker">
+            <input id="excel-file" name="file" type="file" accept=".xlsx" required>
+            <span id="excel-file-name">เลือกหรือลากไฟล์มาวาง</span>
+          </span>
         </label>
         <label>วันเวลาที่ส่งใน LINE
-          <input id="office-sent-at" name="sent_at" type="datetime-local" required>
+          <input id="office-sent-at" name="sent_at" type="text" required>
         </label>
       </div>
       <div class="workflow-actions">
@@ -708,6 +713,31 @@
       <div id="edit-message" role="status" aria-live="polite"></div>
       <button type="submit" class="button primary full">บันทึกการแก้ไข</button>
       <button type="button" id="edit-clear-manual" class="button secondary full" hidden>กลับไปใช้ราคาอัตโนมัติ</button>
+    </form>
+  </dialog>
+
+  <dialog id="state-dialog" aria-labelledby="state-title">
+    <form id="state-form">
+      <div class="dialog-heading">
+        <h2 id="state-title">แก้การมาเบิก</h2>
+        <button type="button" class="icon-button close-dialog" aria-label="ปิด">
+          <svg class="ico" aria-hidden="true"><use href="#i-close"/></svg>
+        </button>
+      </div>
+      <p id="state-bill" class="dialog-sub"></p>
+      <div class="state-choices" role="radiogroup" aria-label="สถานะ">
+        <label><input type="radio" name="state" value="waiting"><span class="status warning">ยังไม่มาเบิก</span></label>
+        <label><input type="radio" name="state" value="received"><span class="status info">มาเบิกแล้ว</span></label>
+        <label><input type="radio" name="state" value="debt"><span class="status debt">นำไปใช้หนี้</span></label>
+      </div>
+      <label>เหตุผลที่แก้ (จำเป็น)
+        <input id="state-reason" type="text" maxlength="200" autocomplete="off" placeholder="เช่น หักหนี้ค่าปุ๋ย" required>
+      </label>
+      <div class="hint">เหตุผลจะถูกเก็บในประวัติ • "จ่ายแล้ว" ต้องบันทึกจ่ายเงินในรายละเอียดบิล</div>
+      <div id="state-message" role="status" aria-live="polite"></div>
+      <button type="submit" class="button primary full">บันทึกสถานะ</button>
+      <h3 class="detail-section-title">ประวัติการแก้</h3>
+      <div id="state-history"></div>
     </form>
   </dialog>
 

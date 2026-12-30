@@ -43,9 +43,22 @@ function stationText(id) {
   if (names.length > 1) return stationsOnly($(id)) ? `เฉพาะสถานี (${names.length})` : `เลือก ${names.length} สถานี`;
   return names[0] || 'ทุกสถานี';
 }
+// Puts a fixed menu below (or above) its field; false when the field is scrolled out of view.
+function placeMenu(menu, anchor) {
+  const r = anchor.getBoundingClientRect(), vv = window.visualViewport;
+  const top = vv?.offsetTop || 0, height = vv?.height || innerHeight, width = vv?.width || innerWidth, bottom = top + height;
+  if (r.bottom < top || r.top > bottom) return false;
+  const below = bottom - r.bottom - 14, above = r.top - top - 14, useAbove = below < 160 && above > below;
+  menu.style.width = Math.min(Math.max(r.width, 180), width - 16) + 'px';
+  menu.style.left = Math.max(8, Math.min(r.left, width - menu.offsetWidth - 8)) + 'px';
+  menu.style.maxHeight = Math.max(80, Math.min(320, useAbove ? above : below)) + 'px';
+  menu.style.top = (useAbove ? Math.max(top + 8, r.top - menu.offsetHeight - 6) : r.bottom + 6) + 'px';
+  return true;
+}
 function enhanceSelect(id, { searchable = !['dash-status', 'dash-grade', 'bulk-grade', 'trend-range', 'sort', 'office-state', 'office-grade', 'office-issue', 'office-trend-range'].includes(id) } = {}) {
-  const select = $(id);
-  if (comboControls[id]) return;
+  const select = $(id), old = comboControls[id];
+  if (old?.select === select) return;
+  old?.menu.remove(); // the form was rendered again
   select.hidden = true;
   const multiple = select.multiple;
   const root = document.createElement('div'); root.className = 'custom-select';
@@ -70,19 +83,11 @@ function enhanceSelect(id, { searchable = !['dash-status', 'dash-grade', 'bulk-g
   comboControls[id] = c;
   let moved = false, startPoint;
 
-  const close = () => { menu.hidden = true; c.focusIdx = -1; input.setAttribute('aria-expanded', 'false'); syncCombo(id); };
+  const close = () => { if (comboControls[id] !== c) return; menu.hidden = true; c.focusIdx = -1; input.setAttribute('aria-expanded', 'false'); syncCombo(id); };
   c.close = close;
 
   const position = () => {
-    if (menu.hidden) return;
-    const r = root.getBoundingClientRect(), vv = window.visualViewport;
-    const top = vv?.offsetTop || 0, height = vv?.height || innerHeight, width = vv?.width || innerWidth, bottom = top + height;
-    if (r.bottom < top || r.top > bottom) { close(); return; }
-    const below = bottom - r.bottom - 14, above = r.top - top - 14, useAbove = below < 160 && above > below;
-    menu.style.width = Math.min(Math.max(r.width, 180), width - 16) + 'px';
-    menu.style.left = Math.max(8, Math.min(r.left, width - menu.offsetWidth - 8)) + 'px';
-    menu.style.maxHeight = Math.max(80, Math.min(320, useAbove ? above : below)) + 'px';
-    menu.style.top = (useAbove ? Math.max(top + 8, r.top - menu.offsetHeight - 6) : r.bottom + 6) + 'px';
+    if (!menu.hidden && !placeMenu(menu, root)) close();
   };
 
   const render = () => {
@@ -208,6 +213,9 @@ function bindCalendarGlobals() {
       if (!ctrl.wrap.contains(e.target)) ctrl.panel.hidden = true;
     }
   });
+  const placeOpen = () => { for (const ctrl of Object.values(calendarControls)) if (!ctrl.panel.hidden) ctrl.place(); };
+  window.addEventListener('scroll', placeOpen, { capture: true, passive: true });
+  window.addEventListener('resize', placeOpen);
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
     for (const ctrl of Object.values(calendarControls)) {
@@ -228,7 +236,7 @@ function enhanceDate(id) {
   button.setAttribute('aria-label', 'เปิดปฏิทินเลือกวันที่');
   const panel = document.createElement('div'); panel.className = 'calendar-panel'; panel.hidden = true;
   wrap.append(button, panel);
-  let cursor = new Date();
+  let cursor = new Date(), pickingMonth = false;
   const sync = () => {
     button.querySelector('span').textContent = input.value || 'เลือกวันที่';
     button.classList.toggle('has-value', !!input.value);
@@ -257,9 +265,7 @@ function enhanceDate(id) {
     const y = cursor.getFullYear(), m = cursor.getMonth();
     const first = (new Date(y, m, 1).getDay() + 6) % 7, last = new Date(y, m + 1, 0).getDate();
     const today = todayIso(), current = displayToIso(input.value);
-    const years = Array.from({ length: 11 }, (_, i) => new Date().getFullYear() - 5 + i);
-    if (!years.includes(y)) years.push(y);
-    years.sort((a, b) => a - b);
+    const step = pickingMonth ? 12 : 1, unit = pickingMonth ? 'ปี' : 'เดือน';
 
     let days = '<div class="calendar-week">' + ['จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส', 'อา'].map(x => `<span>${x}</span>`).join('') + '</div><div class="calendar-days">';
     for (let n = 0; n < first; n++) days += '<span></span>';
@@ -268,39 +274,169 @@ function enhanceDate(id) {
       const cls = [current === iso ? 'selected' : '', today === iso ? 'today' : ''].filter(Boolean).join(' ');
       days += `<button type="button" data-date="${iso}" class="${cls}">${d}</button>`;
     }
+    const months = '<div class="calendar-months">' + monthsTh.map((t, i) => `<button type="button" data-pick-month="${i}" class="${i === m ? 'selected' : ''}">${t}</button>`).join('');
     panel.innerHTML =
       `<div class="calendar-presets"><button type="button" data-preset="0">วันนี้</button><button type="button" data-preset="-6">7 วันก่อน</button><button type="button" data-preset="-29">30 วันก่อน</button></div>` +
-      `<div class="calendar-head"><button type="button" data-month="-1" aria-label="เดือนก่อนหน้า">‹</button>` +
-      `<div class="calendar-selects"><select class="cal-month" aria-label="เลือกเดือน">${monthsTh.map((t, i) => `<option value="${i}" ${i === m ? 'selected' : ''}>${t}</option>`).join('')}</select>` +
-      `<select class="cal-year" aria-label="เลือกปี">${years.map(yr => `<option value="${yr}" ${yr === y ? 'selected' : ''}>${yr + 543}</option>`).join('')}</select></div>` +
-      `<button type="button" data-month="1" aria-label="เดือนถัดไป">›</button></div>` +
-      `${days}</div><button type="button" class="calendar-clear">ล้างวันที่</button>`;
+      `<div class="calendar-head"><button type="button" data-month="-${step}" aria-label="${unit}ก่อนหน้า">‹</button>` +
+      `<button type="button" class="calendar-title" aria-expanded="${pickingMonth}" aria-label="เลือกเดือนและปี">${pickingMonth ? y + 543 : `${monthsTh[m]} ${y + 543}`} <span aria-hidden="true">${pickingMonth ? '▴' : '▾'}</span></button>` +
+      `<button type="button" data-month="${step}" aria-label="${unit}ถัดไป">›</button></div>` +
+      `${pickingMonth ? months : days}</div><button type="button" class="calendar-clear">ล้างวันที่</button>`;
   };
 
   const open = () => {
     for (const other of Object.values(calendarControls)) { if (other !== ctrl) other.panel.hidden = true; }
     const iso = displayToIso(input.value);
     if (iso) cursor = new Date(iso + 'T00:00:00');
+    pickingMonth = false;
     render();
     panel.hidden = false;
+    place();
   };
 
-  button.onclick = () => panel.hidden ? open() : (panel.hidden = true);
-  panel.onchange = e => {
-    if (e.target.classList.contains('cal-month')) { cursor = new Date(cursor.getFullYear(), Number(e.target.value), 1); render(); }
-    if (e.target.classList.contains('cal-year')) { cursor = new Date(Number(e.target.value), cursor.getMonth(), 1); render(); }
+  // Fixed to the viewport so dialogs and cards cannot clip it; phones centre it in CSS instead.
+  const place = () => {
+    const r = button.getBoundingClientRect();
+    if (r.bottom < 0 || r.top > innerHeight) { panel.hidden = true; return; }
+    const below = r.bottom + 8, fits = below + panel.offsetHeight + 8 <= innerHeight;
+    panel.style.setProperty('--x', Math.max(8, Math.min(r.left, innerWidth - panel.offsetWidth - 8)) + 'px');
+    panel.style.setProperty('--y', (fits ? below : Math.max(8, r.top - panel.offsetHeight - 8)) + 'px');
   };
+  ctrl.place = place;
+
+  button.onclick = () => panel.hidden ? open() : (panel.hidden = true);
   panel.onclick = e => {
     const preset = e.target.closest('[data-preset]');
     if (preset) { setIso(shiftIso(Number(preset.dataset.preset))); return; }
     const month = e.target.closest('[data-month]');
     if (month) { cursor = new Date(cursor.getFullYear(), cursor.getMonth() + Number(month.dataset.month), 1); render(); return; }
+    if (e.target.closest('.calendar-title')) { pickingMonth = !pickingMonth; render(); return; }
+    const picked = e.target.closest('[data-pick-month]');
+    if (picked) { cursor = new Date(cursor.getFullYear(), Number(picked.dataset.pickMonth), 1); pickingMonth = false; render(); return; }
     const day = e.target.closest('[data-date]');
     if (day) { setIso(day.dataset.date); return; }
     if (e.target.closest('.calendar-clear')) setIso('');
   };
   sync();
 }
+
+// Date + time in one field. The original input stays as the hidden value (YYYY-MM-DDTHH:MM).
+const dateTimeControls = {};
+function enhanceDateTime(id) {
+  const input = $(id), root = document.createElement('div');
+  root.className = 'datetime-field';
+  root.innerHTML = `<input id="${id}-date" type="text"><input id="${id}-time" type="text" data-time inputmode="numeric" placeholder="ชช:นน" aria-label="เวลา">`;
+  input.type = 'text'; input.hidden = true; input.after(root);
+  enhanceDate(id + '-date');
+  const date = calendarControls[id + '-date'], time = $(id + '-time');
+  const sync = () => {
+    const [day = '', clock = ''] = input.value.split('T');
+    date.input.value = isoToDisplay(day); date.sync();
+    time.value = clock.replace(/^(\d\d:\d\d):00$/, '$1');
+  };
+  root.addEventListener('input', () => {
+    const day = date.getIso();
+    input.value = day && TIME.test(time.value) ? day + 'T' + time.value : '';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  dateTimeControls[id] = { input, sync };
+  sync();
+}
+const TIME = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
+
+// Refresh what the custom controls show after code or a form reset changed the values behind them.
+function syncControls(form) {
+  for (const [id, c] of Object.entries(comboControls)) if (form.contains(c.select)) syncCombo(id);
+  for (const c of [...Object.values(dateTimeControls), ...Object.values(calendarControls)]) if (form.contains(c.input)) c.sync();
+}
+document.addEventListener('reset', e => setTimeout(() => syncControls(e.target)));
+
+// [data-time]: digits become HH:MM while typing. [data-list]: free text with suggestions from a <datalist>.
+const suggest = { input: null, focus: -1, menu: document.createElement('div') };
+suggest.menu.className = 'select-menu'; suggest.menu.hidden = true; suggest.menu.setAttribute('role', 'listbox');
+function closeSuggest() { suggest.menu.hidden = true; suggest.input = null; suggest.focus = -1; }
+function openSuggest(input) {
+  const q = input.value.trim().toLowerCase();
+  const items = [...$(input.dataset.list).options].filter(o => o.value.toLowerCase() !== q && `${o.value} ${o.label}`.toLowerCase().includes(q));
+  if (!items.length) { closeSuggest(); return; }
+  if (suggest.input !== input) suggest.focus = -1;
+  suggest.focus = Math.min(suggest.focus, items.length - 1);
+  suggest.input = input;
+  (input.closest('dialog') || document.body).appendChild(suggest.menu);
+  suggest.menu.innerHTML = items.map((o, i) => `<button type="button" role="option" tabindex="-1" aria-selected="${i === suggest.focus}" class="${i === suggest.focus ? 'focused' : ''}" data-value="${esc(o.value)}">${esc(o.label === o.value ? o.value : `${o.value} ${o.label}`)}</button>`).join('');
+  suggest.menu.hidden = false;
+  placeMenu(suggest.menu, input);
+}
+function pickSuggest(value) {
+  const input = suggest.input;
+  input.value = value;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  closeSuggest();
+}
+suggest.menu.onmousedown = e => e.preventDefault();
+suggest.menu.onclick = e => { const option = e.target.closest('[data-value]'); if (option) pickSuggest(option.dataset.value); };
+document.addEventListener('focusin', e => { if (e.target.dataset.list) openSuggest(e.target); else closeSuggest(); });
+document.addEventListener('focusout', e => { if (e.target === suggest.input) closeSuggest(); });
+window.addEventListener('scroll', e => { if (suggest.input && e.target !== suggest.menu && !placeMenu(suggest.menu, suggest.input)) closeSuggest(); }, { capture: true, passive: true });
+document.addEventListener('keydown', e => {
+  if (!e.target.dataset?.list) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    suggest.focus = Math.max(0, suggest.focus + (e.key === 'ArrowDown' ? 1 : -1));
+    openSuggest(e.target);
+    suggest.menu.querySelector('.focused')?.scrollIntoView({ block: 'nearest' });
+  } else if (!suggest.input) return;
+  else if (e.key === 'Escape') { e.preventDefault(); closeSuggest(); }
+  else if (e.key === 'Enter' && suggest.focus >= 0) { e.preventDefault(); pickSuggest(suggest.menu.querySelector('.focused').dataset.value); }
+});
+
+// Our own message under the field instead of the browser's validation bubble.
+let fieldError;
+function clearFieldError() { fieldError?.remove(); fieldError = null; }
+document.addEventListener('input', e => {
+  clearFieldError();
+  if ('time' in e.target.dataset) {
+    let digits = e.target.value.replace(/\D/g, '');
+    if (digits[0] > 2) digits = '0' + digits;
+    e.target.value = digits.slice(0, 6).match(/\d{1,2}/g)?.join(':') || '';
+  }
+  if (e.target.dataset.list) openSuggest(e.target);
+}, true);
+document.addEventListener('change', clearFieldError, true);
+document.addEventListener('invalid', e => {
+  e.preventDefault();
+  if (fieldError) return;
+  const el = e.target, v = el.validity;
+  const next = el.nextElementSibling;
+  const box = el.closest('.custom-date, .file-picker') || (next?.matches('.custom-select, .datetime-field') ? next : el);
+  fieldError = document.createElement('small');
+  fieldError.className = 'field-error'; fieldError.setAttribute('role', 'alert');
+  fieldError.textContent = v.badInput ? 'กรุณาใส่ตัวเลข' : v.valueMissing ? (el.type === 'file' ? 'กรุณาเลือกไฟล์' : next?.matches('.datetime-field') ? 'กรุณาเลือกวันที่และใส่เวลา เช่น 08:30' : 'กรุณากรอกช่องนี้')
+    : v.rangeUnderflow ? `ต้องไม่น้อยกว่า ${el.min}` : v.stepMismatch ? 'ใส่ทศนิยมได้ไม่เกิน 2 ตำแหน่ง'
+    : v.tooShort ? `ต้องมีอย่างน้อย ${el.minLength} ตัวอักษร` : v.patternMismatch ? 'กรุณาใส่เวลา เช่น 08:30' : 'ข้อมูลไม่ถูกต้อง';
+  box.after(fieldError);
+  (box.matches('input') ? box : box.querySelector('button, input:not([hidden])')).focus();
+  const shown = fieldError;
+  setTimeout(() => { if (fieldError === shown) shown.scrollIntoView({ block: 'nearest' }); });
+}, true);
+// Each new attempt starts clean, so the first problem is always the one shown.
+document.addEventListener('click', e => { if (e.target.closest('[type="submit"]')) clearFieldError(); }, true);
+document.addEventListener('keydown', e => { if (e.key === 'Enter') clearFieldError(); }, true);
+
+// Titles become our own tooltip; the text moves to data-tip so the system one never shows.
+const tip = document.createElement('div');
+tip.className = 'app-tooltip'; tip.hidden = true;
+document.addEventListener('pointerover', e => {
+  const el = e.target.closest?.('[title], [data-tip]');
+  if (el?.title) { el.dataset.tip = el.title; el.removeAttribute('title'); }
+  tip.hidden = !el || e.pointerType === 'touch';
+  if (tip.hidden) return;
+  tip.textContent = el.dataset.tip;
+  (el.closest('dialog') || document.body).appendChild(tip);
+  const r = el.getBoundingClientRect();
+  tip.style.left = Math.max(8, Math.min(r.left + r.width / 2 - tip.offsetWidth / 2, innerWidth - tip.offsetWidth - 8)) + 'px';
+  tip.style.top = (r.bottom + tip.offsetHeight + 8 > innerHeight ? r.top - tip.offsetHeight - 6 : r.bottom + 6) + 'px';
+});
+for (const type of ['pointerdown', 'scroll']) document.addEventListener(type, () => { tip.hidden = true; }, true);
 
 function dashParams() {
   const start = calendarControls['dash-start'].getIso(), end = calendarControls['dash-end'].getIso();
@@ -486,7 +622,7 @@ async function loadDashboard() {
       `<div class="quality-row"><span>ส่วนต่างหลังจ่าย / วันที่อ่านไม่ได้</span><strong>${fmt(t.payment_difference, 0)} บ. • ${fmt(t.undated, 0)} บิล</strong></div>` +
       `<div class="quality-row"><span>น้ำมันรวม</span><strong>${fmt(t.oil, 0)} บ. (${fmt(t.liters, 0)} ล.)</strong></div>`;
     $('dash-grades').innerHTML = renderGrades(data.grades);
-    const claimed = new Map((office?.stations || []).map(s => [s.station, pct(s.received + s.paid, s.count)]));
+    const claimed = new Map((office?.stations || []).map(s => [s.station, pct(claimedCount(s), s.count)]));
     $('dash-station-rows').innerHTML = data.stations.map((s, idx) =>
       `<tr><td class="row-no">#${idx + 1}</td>` +
       `<td><button type="button" class="station-link" data-dash-station="${esc(s.station)}">${esc(s.station)}</button></td>` +
@@ -546,13 +682,16 @@ $('dash-quality').onclick = async e => {
   } catch (error) { $('issues-caption').textContent = error.message; }
 };
 
-const OFFICE_STATES = { waiting: 'ยังไม่มาเบิก', received: 'มาเบิกแล้ว', paid: 'จ่ายแล้ว' };
+const OFFICE_STATES = { waiting: 'ยังไม่มาเบิก', received: 'มาเบิกแล้ว', debt: 'นำไปใช้หนี้', paid: 'จ่ายแล้ว' };
+const STATE_TONES = { waiting: 'warning', received: 'info', debt: 'debt', paid: '' };
+const claimedCount = s => s.received + s.debt + s.paid;
+const billStateChange = (before, after) => `${OFFICE_STATES[before.state]} → ${OFFICE_STATES[after.state]} • เหตุผล: ${after.reason ?? '—'}`;
 const OFFICE_FILTERS = ['office-station', 'office-state', 'office-grade', 'office-issue'];
 let officePage = 1, officeVersion = 0, officeTimer;
 const pct = (part, whole) => whole ? part * 100 / whole : 0;
 
 function renderOfficeKpis(t) {
-  const came = t.received + t.paid;
+  const came = claimedCount(t);
   const camePct = pct(came, t.count);
   return `<div class="kpi-strip">
     <article class="kpi-cell">
@@ -584,8 +723,8 @@ function renderOfficeKpis(t) {
 }
 
 function renderOfficeClaimSummary(t) {
-  const came = t.received + t.paid, cameWeight = t.received_weight + t.paid_weight;
-  const share = [['seg-unpaid', t.waiting], ['seg-received', t.received], ['seg-paid', t.paid]]
+  const came = claimedCount(t), cameWeight = t.received_weight + t.debt_weight + t.paid_weight;
+  const share = [['seg-unpaid', t.waiting], ['seg-received', t.received], ['seg-debt', t.debt], ['seg-paid', t.paid]]
     .map(([cls, n]) => `<span class="stacked-seg ${cls}" style="width:${pct(n, t.count)}%"></span>`).join('');
   return `<div class="compact-summary">
     <div class="compact-summary-head">
@@ -596,6 +735,7 @@ function renderOfficeClaimSummary(t) {
     <div class="compact-metrics">
       <div><span>ยังไม่มาเบิก</span><strong>${fmt(t.waiting, 0)} บิล</strong></div>
       <div><span>มาเบิก (ยังไม่จ่าย)</span><strong>${fmt(t.received, 0)} บิล</strong></div>
+      <div><span>นำไปใช้หนี้</span><strong>${fmt(t.debt, 0)} บิล</strong></div>
       <div><span>จ่ายแล้ว</span><strong class="pos">${fmt(t.paid, 0)} บิล</strong></div>
       <div><span>รวมมาเบิก</span><strong>${fmt(cameWeight, 1)} ตัน</strong></div>
     </div>
@@ -643,8 +783,8 @@ async function loadOffice() {
       `<td><button type="button" class="station-link" data-office-station="${esc(s.station)}">${esc(s.station)}</button></td>` +
       `<td class="num">${fmt(s.count, 0)}</td><td class="num">${fmt(s.weight)}</td><td class="num">${fmt(s.avg_ccs)}</td>` +
       `<td class="num">${fmt(s.oil, 0)}</td><td class="num">${fmt(s.waiting, 0)}</td><td class="num">${fmt(s.received, 0)}</td>` +
-      `<td class="num">${fmt(s.paid, 0)}</td><td class="num">${miniSparkBars(pct(s.received + s.paid, s.count), 'accent')}</td></tr>`
-    ).join('') || '<tr><td colspan="10" class="chart-empty">ไม่มีข้อมูลที่ตรงกับตัวกรอง</td></tr>';
+      `<td class="num">${fmt(s.debt, 0)}</td><td class="num">${fmt(s.paid, 0)}</td><td class="num">${miniSparkBars(pct(claimedCount(s), s.count), 'accent')}</td></tr>`
+    ).join('') || '<tr><td colspan="11" class="chart-empty">ไม่มีข้อมูลที่ตรงกับตัวกรอง</td></tr>';
     $('office-rows').innerHTML = data.rows.map(r => {
       const d = r.data, quota = typeof d[0] === 'number' ? String(Math.trunc(d[0])) : d[0];
       return `<tr><td><strong>${esc(r.bill)}</strong><small>${esc(quota ?? '')}</small></td>` +
@@ -652,7 +792,10 @@ async function loadOffice() {
         `<td>${esc(d[6] ?? '')}</td><td class="num">${fmt(d[4], 3)}</td>` +
         `<td class="num">${d[5] == null ? '—' : fmt(d[5])}<small>เกรด ${esc(gradeLabel(d[3] ?? ''))}</small></td>` +
         `<td class="num">${fmt(d[7])}<small>${fmt(d[8])} ลิตร</small></td>` +
-        `<td><span class="status ${r.state === 'waiting' ? 'warning' : r.state === 'received' ? 'info' : ''}">${OFFICE_STATES[r.state]}</span></td></tr>`;
+        `<td>${viewOnly || r.state === 'paid'
+          ? `<span class="status ${STATE_TONES[r.state]}">${OFFICE_STATES[r.state]}</span>`
+          : `<button type="button" class="status ${STATE_TONES[r.state]}" data-bill-state="${r.state}" data-bill="${esc(r.bill)}" aria-label="แก้การมาเบิกบิล ${esc(r.bill)} ตอนนี้ ${OFFICE_STATES[r.state]}">${OFFICE_STATES[r.state]}</button>`
+        }${r.reason && r.state !== 'paid' ? `<small class="station-cell" title="${esc(r.reason)}">แก้เอง: ${esc(r.reason)}</small>` : ''}</td></tr>`;
     }).join('') || '<tr><td colspan="7" class="chart-empty">ไม่พบบิล</td></tr>';
     const pages = Math.max(1, Math.ceil(t.count / 100));
     $('office-page-text').textContent = `${fmt(t.count, 0)} บิล`;
@@ -692,6 +835,36 @@ $('office-quality').onclick = e => {
   if (button) setOfficeFilter('office-issue', button.dataset.officeIssue);
 };
 
+let stateBill = '';
+$('office-rows').onclick = async e => {
+  const button = e.target.closest('[data-bill-state]');
+  if (!button) return;
+  const bill = stateBill = button.dataset.bill;
+  $('state-bill').textContent = 'บิล ' + bill;
+  $('state-form').reset();
+  $('state-form').elements.state.value = button.dataset.billState;
+  $('state-message').textContent = '';
+  $('state-history').textContent = 'กำลังโหลด…';
+  $('state-dialog').showModal();
+  let html;
+  try {
+    const { history } = await api('/api/bill-state?' + new URLSearchParams({ bill }));
+    html = history.map(h => `<p class="hint">${esc(localStamp(h.created))} • ${esc(billStateChange(JSON.parse(h.before_data), JSON.parse(h.after_data)))}</p>`).join('') || '<p class="hint">ยังไม่เคยแก้เอง</p>';
+  } catch (error) { html = `<p class="hint">โหลดประวัติไม่สำเร็จ: ${esc(error.message)}</p>`; }
+  if (stateBill === bill) $('state-history').innerHTML = html;
+};
+$('state-form').onsubmit = async e => {
+  e.preventDefault();
+  e.submitter.disabled = true;
+  try {
+    await api('/api/bill-state', { bill: stateBill, state: $('state-form').elements.state.value, reason: $('state-reason').value });
+    $('state-dialog').close();
+    toast('บันทึกสถานะแล้ว', 'success');
+    loadOffice();
+  } catch (error) { $('state-message').textContent = error.message; }
+  finally { e.submitter.disabled = false; }
+};
+
 const MISSING_GROUPS = [
   ['dropped', 'น่าจะตกหล่น', 'มีบิลเลขถัดไปยิงแล้ว แต่ใบเหล่านี้ยังไม่ได้ยิง'],
   ['other', 'โควตาที่ไม่เคยยิงในสถานีนี้', 'ตรวจก่อนว่าเป็นบิลของเราหรือไม่'],
@@ -713,7 +886,7 @@ function renderMissing(d) {
   if (compared && d.diff > 0.01) html += metric('ส่วนต่างที่เหลือถ้ายิงบิลตกหล่นครบ', signed(d.remaining));
   html += '</div>';
   if (d.matches.length) html += '<h3>บิลที่น้ำหนักตรงกับส่วนต่าง</h3><p class="muted">อาจตรงกันโดยบังเอิญ ใช้เป็นจุดเริ่มตรวจเท่านั้น ใบที่ยิงแล้วอาจถูกบวกซ้ำหรือบวกขาดในยอดคิดมือ</p>' +
-    billTable(d.matches.map(r => billRow(r, `<td>${r.received ? 'ยิงแล้ว' : 'ยังไม่ได้ยิง'}</td>`)).join(''), '<th>สถานะ</th>');
+    billTable(d.matches.map(r => billRow(r, `<td>${r.received ? 'มาเบิกแล้ว' : 'ยังไม่มาเบิก'}</td>`)).join(''), '<th>สถานะ</th>');
   for (const [key, title, note] of MISSING_GROUPS) {
     if (!g[key].count) continue;
     html += `<details ${key === 'dropped' ? 'open' : ''}><summary><strong>${title}</strong> ${fmt(g[key].count, 0)} บิล • ${fmt(g[key].weight, 3)} ตัน</summary>` +
@@ -754,5 +927,6 @@ document.addEventListener('keydown', e => {
 
 for (const id of ['dash-station', 'dash-status', 'dash-grade', 'sort', 'trend-range', 'office-station', 'office-state', 'office-grade', 'office-issue', 'office-trend-range', 'missing-station']) enhanceSelect(id);
 for (const id of ['dash-start', 'dash-end', 'office-start', 'office-end']) enhanceDate(id);
+enhanceDateTime('office-sent-at');
 setView('dashboard');
 loadDashboard();

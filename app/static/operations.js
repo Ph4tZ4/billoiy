@@ -171,6 +171,7 @@ function renderOperations() {
       purchase_rate: ['ตั้งราคาจ่าย', ''], purchase_rate_delete: ['ลบราคาจ่าย', 'danger'], reprice: ['คำนวณราคาใหม่', 'neutral'],
       paper_time: ['เวลาออกบิล', 'info'], manual_price: ['ราคาเฉพาะบิล', 'warn'],
       customer: ['เจ้าของรถ', 'neutral'], customer_delete: ['ลบเจ้าของรถ', 'danger'],
+      bill_state: ['แก้การมาเบิก', 'info'],
       vehicle: ['ผูกทะเบียน', 'neutral'], vehicle_delete: ['ถอดทะเบียน', 'danger']
     };
     root.innerHTML = `<section class="ops-card">
@@ -196,9 +197,10 @@ function renderOperations() {
         const title = (before || after)?.bill || (before || after)?.name || (before || after)?.plate || 'ระบบจัดการข้อมูล';
         const priceDiff = before && after && h.action.includes('update') && before.price !== after.price
           ? ` • ราคา ${fmt(before.price)} → ${fmt(after.price)} บ.` : '';
+        const stateDiff = h.action === 'bill_state' ? ' • ' + billStateChange(before, after) : '';
         return `<div class="ops-row"><div class="ops-row-main">
           <div class="ops-row-title"><span class="badge ${tone}">${esc(label)}</span><span>${esc(title)}</span></div>
-          <div class="ops-row-meta">${esc(h.created)}${esc(priceDiff)}</div>
+          <div class="ops-row-meta">${esc(localStamp(h.created))}${esc(priceDiff + stateDiff)}</div>
         </div><div class="ops-row-actions">${h.action === 'delete' ? `<button type="button" class="button secondary" data-undo="${h.id}">คืนรายการ</button>` : ''}</div></div>`;
       }).join('') || '<div class="ops-empty"><h3>ไม่พบรายการประวัติ</h3><p>ยังไม่มีกิจกรรมที่ตรงกับคำค้นหา</p></div>';
     };
@@ -343,9 +345,9 @@ function renderCustomers(root, { customers, families, locations, unassigned_plat
         <div class="ops-card-body">
           <div class="form-grid cols-3">
             <label>ชื่อเจ้าของรถ *<input id="cust-name" required maxlength="120" placeholder="เช่น เสี่ยสมชาย หรือ นายเอ"></label>
-            <label>ครอบครัว / กลุ่ม<input id="cust-family" list="cust-families" maxlength="200" placeholder="เช่น บ้านเสี่ยสมชาย"></label>
+            <label>ครอบครัว / กลุ่ม<input id="cust-family" autocomplete="off" data-list="cust-families" maxlength="200" placeholder="เช่น บ้านเสี่ยสมชาย"></label>
             <label>ชื่อเรียก / เจ๊-เสี่ย / ลูกน้อง<input id="cust-aliases" maxlength="200" placeholder="คั่นด้วย , เช่น เจ๊แดง, เสี่ยชาย"></label>
-            <label>พื้นที่ / จังหวัด-อำเภอ<input id="cust-location" list="cust-locations" maxlength="200" placeholder="เช่น อ.ด่านซ้าย จ.เลย"></label>
+            <label>พื้นที่ / จังหวัด-อำเภอ<input id="cust-location" autocomplete="off" data-list="cust-locations" maxlength="200" placeholder="เช่น อ.ด่านซ้าย จ.เลย"></label>
             <label>เบอร์โทร<input id="cust-phone" maxlength="200" placeholder="ไม่บังคับ"></label>
             <label>หมายเหตุ<input id="cust-note" maxlength="200" placeholder="ไม่บังคับ"></label>
           </div>
@@ -369,7 +371,7 @@ function renderCustomers(root, { customers, families, locations, unassigned_plat
         <div class="ops-card-body">
           <div class="form-grid cols-4">
             <label>เจ้าของรถ *<select id="veh-owner" required><option value="">เลือกเจ้าของรถ</option>${customers.map(c => `<option value="${c.id}">${esc(c.name)}${c.family ? ' (' + esc(c.family) + ')' : ''}</option>`).join('')}</select></label>
-            <label>ทะเบียนรถ *<input id="veh-plate" list="unassigned-plates" required maxlength="80" placeholder="เช่น ลย 11-5100"></label>
+            <label>ทะเบียนรถ *<input id="veh-plate" autocomplete="off" data-list="unassigned-plates" required maxlength="80" placeholder="เช่น ลย 11-5100"></label>
             <label>ชื่อคนขับประจำรถ<input id="veh-driver" maxlength="200" placeholder="เช่น นายบี (ลูกน้อง)"></label>
             <label>หมายเหตุรถ<input id="veh-note" maxlength="200" placeholder="ไม่บังคับ"></label>
           </div>
@@ -392,6 +394,7 @@ function renderCustomers(root, { customers, families, locations, unassigned_plat
       <div id="cust-list" class="ops-list"></div>
     </section>`;
 
+  enhanceSelect('veh-owner');
   const resetCust = () => {
     $('customer-form').reset();
     $('cust-id').value = '';
@@ -409,7 +412,7 @@ function renderCustomers(root, { customers, families, locations, unassigned_plat
     const show = $('veh-form-card').hidden;
     $('cust-form-card').hidden = true;
     $('veh-form-card').hidden = !show;
-    if (show) $('veh-owner').focus();
+    if (show) comboControls['veh-owner'].input.focus();
   };
   $('close-veh-form').onclick = () => { $('veh-form-card').hidden = true; };
   $('cust-reset').onclick = resetCust;
@@ -509,14 +512,14 @@ function renderPurchaseRates(root, { rates, stations, customers = [], families =
               <select id="purchase-target-customer"><option value="">เลือกเจ้าของรถ</option>${customers.map(c => `<option value="${c.id}">${esc(c.name)}${c.family ? ' (' + esc(c.family) + ')' : ''}${c.location ? ' • ' + esc(c.location) : ''}</option>`).join('')}</select>
             </label>
             <label id="purchase-target-family-wrap" class="span-2" hidden>ครอบครัว / กลุ่ม
-              <input id="purchase-target-family" type="text" list="purchase-families" maxlength="120" placeholder="เช่น บ้านเสี่ยสมชาย">
+              <input id="purchase-target-family" type="text" autocomplete="off" data-list="purchase-families" maxlength="120" placeholder="เช่น บ้านเสี่ยสมชาย">
             </label>
             <label id="purchase-target-location-wrap" class="span-2" hidden>พื้นที่ / จังหวัด-อำเภอ
-              <input id="purchase-target-location" type="text" list="purchase-locations" maxlength="120" placeholder="เช่น อ.ด่านซ้าย จ.เลย">
+              <input id="purchase-target-location" type="text" autocomplete="off" data-list="purchase-locations" maxlength="120" placeholder="เช่น อ.ด่านซ้าย จ.เลย">
             </label>
-            <label>เริ่มมีผล (เวลาไทย) *<input id="purchase-start" type="datetime-local" step="1" required></label>
+            <label>เริ่มมีผล (เวลาไทย) *<input id="purchase-start" type="text" required></label>
             <label>ราคา (บาท / ตัน) *<input id="purchase-price" type="number" min="0.01" step="0.01" required placeholder="เช่น 1000"></label>
-            <label>รหัสสถานี<input id="purchase-station" type="text" list="purchase-stations" maxlength="3" placeholder="ทุกสถานี"></label>
+            <label>รหัสสถานี<input id="purchase-station" type="text" autocomplete="off" data-list="purchase-stations" maxlength="3" placeholder="ทุกสถานี"></label>
             <label>เกรดอ้อย<input id="purchase-grade" type="text" maxlength="30" placeholder="ทุกเกรด"></label>
           </div>
           <datalist id="purchase-stations">${stations.map(s => `<option value="${esc(s.code)}" label="${esc(s.name)}"></option>`).join('')}</datalist>
@@ -563,6 +566,9 @@ function renderPurchaseRates(root, { rates, stations, customers = [], families =
     $('purchase-target-family-wrap').hidden = t !== 'family';
     $('purchase-target-location-wrap').hidden = t !== 'location';
   };
+  enhanceSelect('purchase-target-type', { searchable: false });
+  enhanceSelect('purchase-target-customer');
+  enhanceDateTime('purchase-start');
   $('purchase-target-type').onchange = syncTarget;
   $('purchase-form').onreset = () => setTimeout(syncTarget, 0);
 
@@ -577,6 +583,7 @@ function renderPurchaseRates(root, { rates, stations, customers = [], families =
       $('purchase-price').value = rule.price;
       $('purchase-station').value = rule.station_code;
       $('purchase-grade').value = rule.grade;
+      syncControls($('purchase-form'));
       $('purchase-price').focus();
       $('purchase-form').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     };
@@ -661,16 +668,16 @@ async function openDetail(id) {
         <form id="detail-bind-form" class="workflow-fields">
           <label>เลือกเจ้าของรถ<select id="bind-owner"><option value="__new__">+ เพิ่มเจ้าของรถใหม่</option>${custData.customers.map(c => `<option value="${c.id}" ${owner?.id === c.id ? 'selected' : ''}>${esc(c.name)}${c.family ? ' (' + esc(c.family) + ')' : ''}${c.location ? ' • ' + esc(c.location) : ''}</option>`).join('')}</select></label>
           <label id="bind-new-name-wrap">ชื่อเจ้าของรถใหม่<input id="bind-new-name" maxlength="120" placeholder="เช่น เสี่ยสมชาย"></label>
-          <label id="bind-new-family-wrap">ครอบครัว / กลุ่ม<input id="bind-new-family" list="bind-families" maxlength="200" placeholder="เช่น บ้านเสี่ยสมชาย"></label>
+          <label id="bind-new-family-wrap">ครอบครัว / กลุ่ม<input id="bind-new-family" autocomplete="off" data-list="bind-families" maxlength="200" placeholder="เช่น บ้านเสี่ยสมชาย"></label>
           <label id="bind-new-aliases-wrap">ชื่อเรียก / เจ๊-เสี่ย<input id="bind-new-aliases" maxlength="200" placeholder="เช่น เจ๊แดง, เสี่ยชาย"></label>
-          <label id="bind-new-loc-wrap">พื้นที่ / จังหวัด-อำเภอ<input id="bind-new-loc" list="bind-locs" maxlength="200" placeholder="เช่น อ.ด่านซ้าย จ.เลย"></label>
+          <label id="bind-new-loc-wrap">พื้นที่ / จังหวัด-อำเภอ<input id="bind-new-loc" autocomplete="off" data-list="bind-locs" maxlength="200" placeholder="เช่น อ.ด่านซ้าย จ.เลย"></label>
           <label>คนขับประจำรถ<input id="bind-driver" maxlength="200" value="${esc(owner?.driver_name || '')}" placeholder="ไม่บังคับ"></label>
           <div class="workflow-actions"><button type="submit" class="button primary">บันทึกและคำนวณราคา</button></div>
         </form>
         <datalist id="bind-families">${custData.families.map(f => `<option value="${esc(f)}"></option>`).join('')}</datalist>
         <datalist id="bind-locs">${custData.locations.map(l => `<option value="${esc(l)}"></option>`).join('')}</datalist>
       </details>` : ''}` +
-      `${!viewOnly && showPaperTime ? `<form id="paper-form" class="workflow-actions"><label>เวลาออกบิลจากบิลกระดาษ <input id="paper-clock" type="time" step="1" required value="${esc(r.issued_at?.slice(11))}"></label><button type="submit" class="button secondary">บันทึกเวลา</button></form>` : ''}` +
+      `${!viewOnly && showPaperTime ? `<form id="paper-form" class="workflow-actions"><label>เวลาออกบิลจากบิลกระดาษ <input id="paper-clock" type="text" data-time inputmode="numeric" pattern="([01]\\d|2[0-3]):[0-5]\\d(:[0-5]\\d)?" placeholder="ชช:นน" required value="${esc(r.issued_at?.slice(11))}"></label><button type="submit" class="button secondary">บันทึกเวลา</button></form>` : ''}` +
       `<p style="margin-top:14px"><strong>${paymentLabel}${r.paid_date ? ' • ' + esc(isoToDisplay(r.paid_date)) : ''}</strong></p>` +
       `${!viewOnly && (r.paid || canPay) ? `<form id="payment-form" class="payment-controls">
         ${!r.paid || r.payment_review ? `<label>วันที่จ่าย<input id="payment-date" type="text" value="${isoToDisplay(r.paid_date || dateToday())}"></label>` : ''}
@@ -682,6 +689,7 @@ async function openDetail(id) {
 
     if ($('payment-date')) enhanceDate('payment-date');
     if ($('detail-bind-form')) {
+      enhanceSelect('bind-owner');
       const syncBind = () => {
         const isNew = $('bind-owner').value === '__new__';
         for (const w of ['bind-new-name-wrap', 'bind-new-family-wrap', 'bind-new-aliases-wrap', 'bind-new-loc-wrap']) $(w).hidden = !isNew;
@@ -737,7 +745,7 @@ function renderBillHistory(history) {
     }
   }
   if (history.action === 'payment' && after?.paid_amount != null) changes.push('ยอดจ่าย ' + fmt(after.paid_amount) + ' บาท');
-  return `<p style="padding:6px 0;border-bottom:1px solid var(--line-subtle);font-size:12px">${esc(history.created)} • <strong>${esc(billActions[history.action] || history.action)}</strong>${changes.length ? ' • ' + esc(changes.join(' • ')) : ''}</p>`;
+  return `<p style="padding:6px 0;border-bottom:1px solid var(--line-subtle);font-size:12px">${esc(localStamp(history.created))} • <strong>${esc(billActions[history.action] || history.action)}</strong>${changes.length ? ' • ' + esc(changes.join(' • ')) : ''}</p>`;
 }
 
 async function detailAction(id, button, action, okText = 'บันทึกเรียบร้อย') {
