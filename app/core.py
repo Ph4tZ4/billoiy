@@ -481,7 +481,7 @@ class Store:
 
     def set_bill_state(self, bill, state, reason):
         bill, reason = normalize_bill(bill), normalize_text(reason)
-        if state not in ('waiting', 'received', 'debt'):
+        if state not in ('waiting', 'received', 'debt', 'lost'):
             raise ValueError('สถานะไม่ถูกต้อง')
         if not reason or len(reason) > 200:
             raise ValueError('กรุณาใส่เหตุผลที่แก้ (ไม่เกิน 200 ตัวอักษร)')
@@ -527,7 +527,7 @@ class Store:
                     raise ValueError('วันที่กรองข้อมูลไม่ถูกต้อง')
         if start and end and start > end:
             raise ValueError('วันเริ่มต้นต้องไม่เกินวันสิ้นสุด')
-        if state not in ('', 'waiting', 'received', 'debt', 'paid'):
+        if state not in ('', 'waiting', 'received', 'debt', 'lost', 'paid'):
             raise ValueError('สถานะไม่ถูกต้อง')
         if issue and issue not in self.OFFICE_ISSUES:
             raise ValueError('รายการตรวจสอบไม่ถูกต้อง')
@@ -561,6 +561,7 @@ class Store:
             COALESCE(SUM(state='waiting'),0) waiting,COALESCE(SUM(CASE WHEN state='waiting' THEN weight END),0) waiting_weight,
             COALESCE(SUM(state='received'),0) received,COALESCE(SUM(CASE WHEN state='received' THEN weight END),0) received_weight,
             COALESCE(SUM(state='debt'),0) debt,COALESCE(SUM(CASE WHEN state='debt' THEN weight END),0) debt_weight,
+            COALESCE(SUM(state='lost'),0) lost,COALESCE(SUM(CASE WHEN state='lost' THEN weight END),0) lost_weight,
             COALESCE(SUM(state='paid'),0) paid,COALESCE(SUM(CASE WHEN state='paid' THEN weight END),0) paid_weight"""
         checks = ','.join(f'COALESCE(SUM({rule}),0) {name}' for name, rule in self.OFFICE_ISSUES.items())
         with self.connect() as db:
@@ -599,10 +600,11 @@ class Store:
             raise ValueError('ยอดคิดมือต้องไม่ติดลบ')
         with self.connect() as db:
             bills = db.execute('SELECT bill,station,data FROM bills').fetchall()
-            # Bills marked by hand as claimed count like scanned ones.
+            # Bills marked by hand as claimed count like scanned ones; debt and lost bills are neither counted nor missing.
             entries = db.execute("""SELECT bill,station,data FROM entries UNION ALL
                 SELECT b.bill,b.station,b.data FROM bills b JOIN bill_states m ON m.bill=UPPER(TRIM(b.bill))
-                WHERE m.state!='waiting' AND NOT EXISTS(SELECT 1 FROM entries e WHERE UPPER(TRIM(e.bill))=m.bill)""").fetchall()
+                WHERE m.state='received' AND NOT EXISTS(SELECT 1 FROM entries e WHERE UPPER(TRIM(e.bill))=m.bill)""").fetchall()
+            aside = {r[0] for r in db.execute("SELECT bill FROM bill_states WHERE state IN ('debt','lost')")}
 
         def item(row):
             data, bill = json.loads(row['data']), normalize_bill(row['bill'])
@@ -619,7 +621,7 @@ class Store:
             return dict({key: i[key] for key in ('bill', 'station', 'bill_date', 'quota')}, weight=float(i['weight']), **extra)
 
         scanned = [item(r) for r in entries]
-        have = {i['bill'] for i in scanned}
+        have = {i['bill'] for i in scanned} | aside
         picked = set(station.split('\n')) if station else None
         def chosen(i):
             return picked is None or i['station'] in picked or (i['station'][:1].isdigit() and i['station'].split(' ')[0] in picked)

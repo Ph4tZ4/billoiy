@@ -63,6 +63,48 @@ function updateDashGreeting() {
 }
 updateDashGreeting();
 
+// Mobile collapsible filter drawers with live active filter count badge
+function wireMobileFilters(toggleId, formId, badgeId, fieldIds) {
+  const btn = $(toggleId), form = $(formId), badge = $(badgeId);
+  if (!btn || !form) return;
+  btn.onclick = () => {
+    const open = form.classList.toggle('filters-open');
+    btn.setAttribute('aria-expanded', String(open));
+    btn.classList.toggle('active-filter-btn', open);
+  };
+  const syncCount = () => {
+    let count = 0;
+    for (const id of fieldIds) {
+      const el = $(id);
+      if (!el) continue;
+      if (el.tagName === 'SELECT' && el.multiple) {
+        if ([...el.options].some(o => o.value && o.selected)) count++;
+      } else if (String(el.value || '').trim()) {
+        count++;
+      }
+    }
+    if (badge) { badge.textContent = String(count); badge.hidden = count <= 0; }
+  };
+  for (const id of fieldIds) {
+    const el = $(id);
+    if (!el) continue;
+    el.addEventListener('change', syncCount);
+    el.addEventListener('input', syncCount);
+  }
+  form.addEventListener('reset', () => setTimeout(syncCount, 0));
+  syncCount();
+  return syncCount;
+}
+
+const syncDashFilters = wireMobileFilters('dash-filter-toggle', 'dash-filters', 'dash-filter-badge',
+  ['dash-station', 'dash-start', 'dash-end', 'dash-status', 'dash-grade']);
+const syncOfficeFilters = wireMobileFilters('office-filter-toggle', 'office-filters', 'office-filter-badge',
+  ['office-station', 'office-start', 'office-end', 'office-state', 'office-grade', 'office-issue', 'office-search']);
+for (const id of ['office-quality', 'office-station-rows', 'office-reset']) {
+  $(id)?.addEventListener('click', () => setTimeout(() => syncOfficeFilters?.(), 20));
+}
+$('dash-reset')?.addEventListener('click', () => setTimeout(() => syncDashFilters?.(), 20));
+
 // Click on native <dialog> backdrop dismisses non-busy dialogs.
 document.querySelectorAll('dialog').forEach(dialog => {
   dialog.addEventListener('click', e => {

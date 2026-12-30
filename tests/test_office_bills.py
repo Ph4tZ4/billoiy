@@ -79,7 +79,12 @@ class OfficeBillsTest(unittest.TestCase):
         self.assertEqual((totals['waiting'], totals['received'], totals['debt'], totals['paid']), (0, 1, 1, 1))
         self.assertEqual((totals['overdue'], totals['debt_weight']), (0, 10))
         self.assertEqual([r['bill'] for r in self.store.office_bills(state='debt')['rows']], ['TEST042/3'])
-        self.assertEqual(self.store.missing_bills()['system']['count'], 3)  # counted as claimed
+        self.assertEqual(self.store.missing_bills()['system']['count'], 2)  # debt is kept apart from claimed
+        for state in ('debt', 'lost'):
+            self.assertEqual(put('TEST042/3', state), 200)
+            totals = self.store.office_bills()['totals']
+            self.assertEqual((totals['received'] + totals['paid'], totals['waiting'], totals[state]), (2, 0, 1))
+            self.assertEqual(sum(g['count'] for g in self.store.missing_bills()['groups'].values()), 0)
 
         self.assertEqual(put('TEST041/1', 'waiting', 'ยิงผิด'), 200)  # overrides a scan
         sync_entries(self.store, {}, 0)

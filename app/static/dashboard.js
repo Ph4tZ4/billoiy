@@ -682,9 +682,9 @@ $('dash-quality').onclick = async e => {
   } catch (error) { $('issues-caption').textContent = error.message; }
 };
 
-const OFFICE_STATES = { waiting: 'ยังไม่มาเบิก', received: 'มาเบิกแล้ว', debt: 'นำไปใช้หนี้', paid: 'จ่ายแล้ว' };
-const STATE_TONES = { waiting: 'warning', received: 'info', debt: 'debt', paid: '' };
-const claimedCount = s => s.received + s.debt + s.paid;
+const OFFICE_STATES = { waiting: 'ยังไม่มาเบิก', received: 'มาเบิกแล้ว', debt: 'นำไปใช้หนี้', lost: 'บิลหาย', paid: 'จ่ายแล้ว' };
+const STATE_TONES = { waiting: 'warning', received: 'info', debt: 'debt', lost: 'danger', paid: '' };
+const claimedCount = s => s.received + s.paid;
 const billStateChange = (before, after) => `${OFFICE_STATES[before.state]} → ${OFFICE_STATES[after.state]} • เหตุผล: ${after.reason ?? '—'}`;
 const OFFICE_FILTERS = ['office-station', 'office-state', 'office-grade', 'office-issue'];
 let officePage = 1, officeVersion = 0, officeTimer;
@@ -723,8 +723,8 @@ function renderOfficeKpis(t) {
 }
 
 function renderOfficeClaimSummary(t) {
-  const came = claimedCount(t), cameWeight = t.received_weight + t.debt_weight + t.paid_weight;
-  const share = [['seg-unpaid', t.waiting], ['seg-received', t.received], ['seg-debt', t.debt], ['seg-paid', t.paid]]
+  const came = claimedCount(t), cameWeight = t.received_weight + t.paid_weight;
+  const share = [['seg-unpaid', t.waiting], ['seg-received', t.received], ['seg-debt', t.debt], ['seg-lost', t.lost], ['seg-paid', t.paid]]
     .map(([cls, n]) => `<span class="stacked-seg ${cls}" style="width:${pct(n, t.count)}%"></span>`).join('');
   return `<div class="compact-summary">
     <div class="compact-summary-head">
@@ -736,6 +736,7 @@ function renderOfficeClaimSummary(t) {
       <div><span>ยังไม่มาเบิก</span><strong>${fmt(t.waiting, 0)} บิล</strong></div>
       <div><span>มาเบิก (ยังไม่จ่าย)</span><strong>${fmt(t.received, 0)} บิล</strong></div>
       <div><span>นำไปใช้หนี้</span><strong>${fmt(t.debt, 0)} บิล</strong></div>
+      <div><span>บิลหาย</span><strong class="${t.lost ? 'neg' : ''}">${fmt(t.lost, 0)} บิล</strong></div>
       <div><span>จ่ายแล้ว</span><strong class="pos">${fmt(t.paid, 0)} บิล</strong></div>
       <div><span>รวมมาเบิก</span><strong>${fmt(cameWeight, 1)} ตัน</strong></div>
     </div>
@@ -783,8 +784,8 @@ async function loadOffice() {
       `<td><button type="button" class="station-link" data-office-station="${esc(s.station)}">${esc(s.station)}</button></td>` +
       `<td class="num">${fmt(s.count, 0)}</td><td class="num">${fmt(s.weight)}</td><td class="num">${fmt(s.avg_ccs)}</td>` +
       `<td class="num">${fmt(s.oil, 0)}</td><td class="num">${fmt(s.waiting, 0)}</td><td class="num">${fmt(s.received, 0)}</td>` +
-      `<td class="num">${fmt(s.debt, 0)}</td><td class="num">${fmt(s.paid, 0)}</td><td class="num">${miniSparkBars(pct(claimedCount(s), s.count), 'accent')}</td></tr>`
-    ).join('') || '<tr><td colspan="11" class="chart-empty">ไม่มีข้อมูลที่ตรงกับตัวกรอง</td></tr>';
+      `<td class="num">${fmt(s.debt, 0)}</td><td class="num">${fmt(s.lost, 0)}</td><td class="num">${fmt(s.paid, 0)}</td><td class="num">${miniSparkBars(pct(claimedCount(s), s.count), 'accent')}</td></tr>`
+    ).join('') || '<tr><td colspan="12" class="chart-empty">ไม่มีข้อมูลที่ตรงกับตัวกรอง</td></tr>';
     $('office-rows').innerHTML = data.rows.map(r => {
       const d = r.data, quota = typeof d[0] === 'number' ? String(Math.trunc(d[0])) : d[0];
       return `<tr><td><strong>${esc(r.bill)}</strong><small>${esc(quota ?? '')}</small></td>` +

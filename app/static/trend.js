@@ -131,9 +131,10 @@ function mountTrend(ids) {
   function draw() {
     frame = 0;
     activeIdx = -1;
-    const width = Math.max(280, area.clientWidth);
-    const height = width < 460 ? 225 : 268;
-    plot = { width, height, left: 48, top: 28, w: width - 64, h: height - 58 };
+    const width = Math.max(260, area.clientWidth);
+    const compact = width < 480;
+    const height = compact ? 196 : 268;
+    plot = { width, height, left: compact ? 38 : 48, top: 28, w: width - (compact ? 48 : 64), h: height - 54 };
     const maxBars = mode === 'spline'
       ? Math.max(24, Math.min(72, Math.floor(plot.w / 9)))
       : Math.max(35, Math.min(120, Math.floor(plot.w / 6)));
@@ -173,7 +174,8 @@ function mountTrend(ids) {
     }
 
     const first = Math.ceil(v.x0), last = Math.floor(v.x0 + v.xSpan);
-    const ticks = Math.min(Math.max(1, last - first), Math.max(2, Math.floor(plot.w / 108)));
+    const maxTicks = compact ? 2 : Math.floor(plot.w / 108);
+    const ticks = Math.min(Math.max(1, last - first), Math.max(2, maxTicks));
     const tickDays = first === last ? [first] : Array.from({ length: ticks + 1 }, (_, i) => first + (last - first) * i / ticks);
     for (let i = 0; i < tickDays.length; i++) {
       const day = tickDays[i], X = x(day);
