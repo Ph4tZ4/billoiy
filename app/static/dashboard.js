@@ -463,7 +463,11 @@ async function loadDashboard() {
   if (!$('dash-kpis').children.length) renderDashboardSkeleton();
 
   try {
-    const data = await api('/api/dashboard?' + params);
+    // Claimed % needs the factory's full bill list; entries only hold bills already brought in.
+    const [data, office] = await Promise.all([
+      api('/api/dashboard?' + params),
+      api('/api/office-bills?' + new URLSearchParams({ station: filters.station, start: filters.start, end: filters.end, grade: gradeLabel(filters.grade) })).catch(() => null),
+    ]);
     if (version !== dashboardVersion) return;
     options('dash-station', data.available_stations, 'ทุกสถานี');
     options('dash-grade', data.available_grades, 'ทุกเกรด');
@@ -482,12 +486,13 @@ async function loadDashboard() {
       `<div class="quality-row"><span>ส่วนต่างหลังจ่าย / วันที่อ่านไม่ได้</span><strong>${fmt(t.payment_difference, 0)} บ. • ${fmt(t.undated, 0)} บิล</strong></div>` +
       `<div class="quality-row"><span>น้ำมันรวม</span><strong>${fmt(t.oil, 0)} บ. (${fmt(t.liters, 0)} ล.)</strong></div>`;
     $('dash-grades').innerHTML = renderGrades(data.grades);
+    const claimed = new Map((office?.stations || []).map(s => [s.station, pct(s.received + s.paid, s.count)]));
     $('dash-station-rows').innerHTML = data.stations.map((s, idx) =>
       `<tr><td class="row-no">#${idx + 1}</td>` +
       `<td><button type="button" class="station-link" data-dash-station="${esc(s.station)}">${esc(s.station)}</button></td>` +
       `<td class="num">${fmt(s.count, 0)}</td><td class="num">${fmt(s.weight)}</td><td class="num">${fmt(s.avg_ccs)}</td>` +
       `<td class="num">${fmt(s.oil, 0)}</td><td class="num amount">${fmt(s.money, 0)}</td><td class="num">${profitCell(s.profit)}</td>` +
-      `<td class="num">${miniSparkBars(s.count ? s.ok * 100 / s.count : 0, 'ok')}</td></tr>`
+      `<td class="num">${claimed.has(s.station) ? miniSparkBars(claimed.get(s.station), 'accent') : '—'}</td></tr>`
     ).join('') || '<tr><td colspan="9" class="chart-empty">ไม่มีข้อมูลที่ตรงกับตัวกรอง</td></tr>';
   } catch (error) {
     if (version === dashboardVersion) {
